@@ -11,6 +11,14 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Starting a subtask sets its dates
+- **No database update.**
+- When a **subtask** is set to **In Progress** or **Ongoing** (any status with that name, never a closed one), its **follow-up becomes today** and its **due date the next working day**. Friday, Saturday and Sunday give Monday.
+  - It replaces the dates the subtask had, each time it moves into one of those statuses, including from In Progress to Ongoing.
+  - A date changed in the same edit is kept: for example, a due date typed in the task editor along with the status, or entered when creating a subtask that starts In Progress.
+  - Main tasks are not changed.
+- It applies however the status changes: the task list, the board, the task editor, and server-side changes (trackers, Jarvis…). The dates show at once in the browser, and the server applies the same rule on every save ([src/features/tasks/subtaskStart.ts](src/features/tasks/subtaskStart.ts)).
+
 ### Tasks live in their own tables (Phase 4C)
 - **No new database update**, but it needs schema v46 from Phase 4A. Without v46, tasks stay in the workspace snapshot as before.
 - **The tasks and inquiries tables are now where tasks are kept.** The workspace snapshot no longer stores them, only their order. Every load reads the snapshot and the task rows in one database statement, so a save in between can't mix old and new. The rest of the app sees the same workspace as before, so nothing else changes.
