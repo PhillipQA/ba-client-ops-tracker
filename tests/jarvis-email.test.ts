@@ -87,8 +87,22 @@ test('the AI gets the note, the email so far, the tasks and the email being answ
       replyToId: 'm1',
     },
     {
-      tasks: [{ title: 'POS reset', client: 'Goldwing', project: undefined, status: 'Open', due: undefined, followUp: undefined, details: undefined }],
-      replyTo: { sender: 'Ana <ana@goldwing.ph>', subject: 'Schedule', body: `Can you do Thursday?${'z'.repeat(20000)}` },
+      tasks: [
+        {
+          title: 'POS reset',
+          client: 'Goldwing',
+          project: undefined,
+          status: 'Open',
+          due: undefined,
+          followUp: undefined,
+          details: undefined,
+        },
+      ],
+      replyTo: {
+        sender: 'Ana <ana@goldwing.ph>',
+        subject: 'Schedule',
+        body: `Can you do Thursday?${'z'.repeat(20000)}`,
+      },
       sender: 'Phillip',
     },
   )
@@ -112,7 +126,10 @@ test('the AI gets the note, the email so far, the tasks and the email being answ
 test('the answer becomes plain text for the composer, keeping the subject when none comes back', () => {
   assert.deepEqual(
     cleanJarvisEmailDraft(
-      { subject: '  Go Live\n – Makati ', body: '## Update\r\nHi Ana,\n\n\n\nThe **POS reset** is due [date].\u0007\n\nThank you.' },
+      {
+        subject: '  Go Live\n – Makati ',
+        body: '## Update\r\nHi Ana,\n\n\n\nThe **POS reset** is due [date].\u0007\n\nThank you.',
+      },
       { subject: 'old' },
     ),
     { subject: 'Go Live – Makati', message: 'Update\nHi Ana,\n\nThe POS reset is due [date].\n\nThank you.' },

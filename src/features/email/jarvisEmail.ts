@@ -34,7 +34,8 @@ const text = (value: unknown, max: number) => (typeof value === 'string' ? value
 /** A request from the browser, cleaned; or an error to show. */
 export function cleanJarvisEmailRequest(value: unknown): { request: JarvisEmailRequest } | { error: string } {
   const body = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
-  const action = typeof body.action === 'string' && ACTION_IDS.has(body.action) ? (body.action as JarvisEmailAction) : 'write'
+  const action =
+    typeof body.action === 'string' && ACTION_IDS.has(body.action) ? (body.action as JarvisEmailAction) : 'write'
   const request: JarvisEmailRequest = {
     action,
     note: text(body.note, JARVIS_EMAIL_LIMITS.note).trim(),
@@ -49,7 +50,8 @@ export function cleanJarvisEmailRequest(value: unknown): { request: JarvisEmailR
   if (replyToId) request.replyToId = replyToId
   if (action === 'write' && !request.note && !request.message.trim() && !request.replyToId)
     return { error: 'Tell Jarvis what the email is about.' }
-  if (action !== 'write' && !request.message.trim()) return { error: 'Write the message first, then ask Jarvis to change it.' }
+  if (action !== 'write' && !request.message.trim())
+    return { error: 'Write the message first, then ask Jarvis to change it.' }
   return { request }
 }
 

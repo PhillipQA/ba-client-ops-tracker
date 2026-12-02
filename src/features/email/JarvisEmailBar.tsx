@@ -1,7 +1,12 @@
 import { Sparkles, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { requestJson } from '../../shared/http'
-import { JARVIS_EMAIL_ACTIONS, JARVIS_EMAIL_LIMITS, type JarvisEmailAction, type JarvisEmailRequest } from './jarvisEmail'
+import {
+  JARVIS_EMAIL_ACTIONS,
+  JARVIS_EMAIL_LIMITS,
+  type JarvisEmailAction,
+  type JarvisEmailRequest,
+} from './jarvisEmail'
 
 type Draft = { subject: string; message: string }
 
@@ -80,7 +85,13 @@ export function JarvisEmailBar({
         <span className="jarvis-email-title">
           <Sparkles size={15} aria-hidden="true" /> Jarvis
         </span>
-        <button type="button" className="jarvis-email-close" aria-label="Close Jarvis" title="Close Jarvis" onClick={onClose}>
+        <button
+          type="button"
+          className="jarvis-email-close"
+          aria-label="Close Jarvis"
+          title="Close Jarvis"
+          onClick={onClose}
+        >
           <X size={15} aria-hidden="true" />
         </button>
       </header>
