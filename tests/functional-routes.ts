@@ -15,6 +15,7 @@ import { emptyFsdDraft, fsdSectionsForModules } from '../src/features/documents/
 import { createWorkspaceGuard } from '../server/services/workspace-guard'
 import { sanitizeStateForClient } from '../server/services/client-state'
 import { applyWorkspaceChanges, changeConflict, isWorkspaceChanges } from '../src/shared/workspaceChanges'
+import { browserChanges } from '../src/shared/workspaceOwnership'
 import { defaultTaskSettings } from '../src/app/data'
 import { openWaitingOnOptions } from '../src/features/tasks/waitingOn'
 import { assertRtmMutation, reconcileRtm } from '../src/features/requirements/rtm'
@@ -429,6 +430,7 @@ try {
       storedWorkspaceVersion,
       mergeActivity,
       isWorkspaceChanges,
+      browserChanges,
       changeConflict,
       applyWorkspaceChanges,
       sanitizeStateForClient,

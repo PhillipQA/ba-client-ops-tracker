@@ -11,6 +11,18 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Fewer save conflicts: quick edits and several people at once
+- **No database update.**
+- **No more false "Save conflict" on `notificationState`.** Every save moves the notification engine's bookmark (`notificationState`) on. The browser does not keep that field, so its next save looked like it deleted it: editing several things quickly, or saving after anyone else had saved, stopped with *Yours: Deleted*.
+  - The server's own fields (notifications and their bookmark, work history, access, Seeds status, job roles, calendar time, and any field this app does not hold) are never a browser's edit: saves do not send them, merges take the server's copy, and they never stop a save ([src/shared/workspaceOwnership.ts](src/shared/workspaceOwnership.ts)).
+  - The server drops them from incoming change sets too, so browsers still running the old code stop hitting it as well.
+- **Two quick changes to the same field** (In Progress, then Done) no longer clash with this browser's own earlier save that was still going out: each save is now merged from the save before it.
+- **Quick edits are saved together**: a save goes out a second after the last edit (at most five seconds after the first, so steady typing still saves). That means fewer saves, fewer chances for two to overlap, and less load on the database.
+  - Waiting edits go out first before anything that needs them saved: another save, a refresh, signing out, profile changes, task actions.
+  - They also go out at once when the page is hidden or closed, as a request that finishes after the page closes.
+  - An edit undone within that second sends nothing.
+- **Real conflicts still stop the save**, as before: you and someone else changing the same field of the same record.
+
 ### Tasks live in their own tables (Phase 4C)
 - **No new database update**, but it needs schema v46 from Phase 4A. Without v46, tasks stay in the workspace snapshot as before.
 - **The tasks and inquiries tables are now where tasks are kept.** The workspace snapshot no longer stores them, only their order. Every load reads the snapshot and the task rows in one database statement, so a save in between can't mix old and new. The rest of the app sees the same workspace as before, so nothing else changes.

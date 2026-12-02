@@ -14,6 +14,7 @@ import {
   resetCloudSession,
   queueCloudStoreSave,
   resolveSaveClash,
+  saveBeforeLeaving,
 } from '../cloudStore'
 import type { ClashChoice } from '../conflictChoice'
 import { mergeWorkspace } from '../workspaceMerge'
@@ -72,6 +73,20 @@ export function useCloudSync(ui: UiState) {
     window.addEventListener('workspace-save-conflict', onConflict)
     return () => window.removeEventListener('workspace-save-conflict', onConflict)
   }, [authUser?.organizationId, setSaveConflict, setCloudMessage, setCloudStatus, storeRef])
+  // Quick edits wait a moment so they are saved together: they go out at once when the page is hidden or left.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') saveBeforeLeaving()
+    }
+    window.addEventListener('pagehide', saveBeforeLeaving)
+    window.addEventListener('beforeunload', saveBeforeLeaving)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pagehide', saveBeforeLeaving)
+      window.removeEventListener('beforeunload', saveBeforeLeaving)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [])
   // A save merged changes made elsewhere (another person, tab or capture): show them, keeping edits made since.
   useEffect(() => {
     const onMerged = (event: Event) => {
