@@ -23,6 +23,7 @@ import { createWorkspaceGuard } from '../services/workspace-guard'
 import { workspaceVersion } from '../services/workspace-version'
 import { type OrganizationInfo, type SessionUser, verifyPassword } from './auth'
 import { followUpTimeZone } from './config'
+import { withStartedSubtaskDates } from '../../src/features/tasks/subtaskStart'
 import { ALL_MODULES, BXI_CORE_ORG_ID, defaultTaskSettings } from './constants'
 import { db } from './database'
 
@@ -644,6 +645,11 @@ export async function commitTenantState(
   return guardWorkspace(organizationId, state, actor, before, async current => {
     // Older clients must preserve RTMs; all writes use server-derived history.
     if (state.rtms === undefined) state = { ...state, rtms: current.rtms || [] }
+    // A subtask just set to In Progress or Ongoing, by a browser or a server route: followed up today, due the next
+    // working day (subtaskStart.ts). Browsers do this already; it changes nothing for their saves.
+    const today = dateKeyInTimeZone(new Date(), followUpTimeZone)
+    const started = withStartedSubtaskDates(current.items, state.items, state.taskSettings, today)
+    if (started !== state.items) state = { ...state, items: started }
     assertRtmMutation(current, state, actor)
     const reconciled = reconcileRtm(current, state, actor)
     const saved = await writeTenantState(organizationId, reconciled, actor, reason, current, synchronize)

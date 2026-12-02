@@ -7,6 +7,7 @@ import { moveToSeeds } from '../../features/seeds/moveToSeeds'
 import type { MoveRequest, MoveOutcome } from '../../features/seeds/MoveToSeedsDialog'
 import { trackerProjectIds } from '../../features/trackers/trackerModel'
 import { assertRtmMutation, reconcileRtm } from '../../features/requirements/rtm'
+import { withStartedSubtaskDates } from '../../features/tasks/subtaskStart'
 import { isArchived, taskArchiveBlockers, assertLifecycleMutation } from '../../features/tasks/lifecycle'
 import { applySubtaskAssignmentInheritance } from '../../features/tasks/subtaskAssignment'
 import { waitForCloudSaves, queueCloudStoreSave } from '../cloudStore'
@@ -298,9 +299,12 @@ export function useTaskActions(ui: UiState, saving: WorkspaceSave, signIn: SignI
         ? closeOpenSubtasks(editedItems, updated.id, updated.status, current.taskSettings, today)
         : editedItems
       const inheritedItems = applySubtaskAssignmentInheritance(current.items, closedItems)
+      // A subtask just set to In Progress or Ongoing is followed up today and due the next working day, unless those
+      // dates were changed in this same edit (subtaskStart.ts).
+      const startedItems = withStartedSubtaskDates(current.items, inheritedItems, current.taskSettings, today)
       const next: Store = {
         ...current,
-        items: inheritedItems.map(item => ({
+        items: startedItems.map(item => ({
           ...item,
           owner: item.assignedToUserId
             ? current.accounts.find(account => account.id === item.assignedToUserId)?.name || item.owner
