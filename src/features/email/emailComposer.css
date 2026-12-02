@@ -795,3 +795,104 @@
 .signature-box:focus {
   border-color: #1a73e8;
 }
+
+/* Jarvis in the email window: a ✨ button beside Subject, and a slim bar that folds out under it. */
+.email-subject-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+.email-jarvis-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  padding: 0;
+  border: 1px solid var(--k-border, #dfe3ea);
+  border-radius: 10px;
+  background: var(--k-input, #fff);
+  color: var(--k-accent, #6d4cff);
+  cursor: pointer;
+}
+.email-jarvis-toggle:hover,
+.email-jarvis-toggle.is-open {
+  border-color: var(--k-accent, #6d4cff);
+  background: color-mix(in srgb, var(--k-accent, #6d4cff) 12%, var(--k-input, #fff));
+}
+.email-jarvis-toggle:focus-visible,
+.jarvis-email-close:focus-visible {
+  outline: 2px solid var(--k-accent, #6d4cff);
+  outline-offset: 2px;
+}
+.jarvis-email {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--k-accent, #6d4cff) 45%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--k-accent, #6d4cff) 7%, transparent);
+}
+.jarvis-email-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.jarvis-email-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--k-accent, #6d4cff);
+}
+.jarvis-email-close {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.jarvis-email-close:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.email-fields .jarvis-email textarea {
+  min-height: 56px;
+}
+.jarvis-email-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.jarvis-email-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.jarvis-email-actions .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.jarvis-email-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.jarvis-email-done .email-copies-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
