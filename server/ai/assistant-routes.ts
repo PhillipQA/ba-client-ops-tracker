@@ -67,6 +67,8 @@ import {
   type MemoryNote,
 } from '../../src/features/ai/memory'
 import { AI_UNAVAILABLE } from './ai-messages'
+import { cleanJarvisEmailDraft, cleanJarvisEmailRequest } from '../../src/features/email/jarvisEmail'
+import { EMAIL_WRITER_INSTRUCTIONS, emailWriterInput, emailWriterTasks } from './email-writer'
 
 /** The AI BA assistant. */
 export function registerAssistantRoutes(
@@ -98,6 +100,7 @@ export function registerAssistantRoutes(
     })
   const askLimit = perPerson(20, 'questions to the BA Assistant')
   const draftLimit = perPerson(10, 'DRF drafts')
+  const emailLimit = perPerson(15, 'email drafts from Jarvis')
 
   app.post('/api/assistant', requireAuth, requireTenantWorkspace, askLimit, async (req, res) => {
     const user = (req as express.Request & { authUser: SessionUser }).authUser
@@ -380,6 +383,46 @@ export function registerAssistantRoutes(
     } catch (error) {
       console.error(describeAiFailure(error, 'DRF draft from email').log)
       res.status(502).json({ error: 'The DRF could not be drafted from the email. Fill it in by hand.' })
+    }
+  })
+
+  // Jarvis in the email window: writes or rewrites the email being composed. The composer shows the result for
+  // review (with Undo); nothing is sent or saved here.
+  app.post('/api/assistant/email-draft', requireAuth, requireTenantWorkspace, emailLimit, async (req, res) => {
+    const user = (req as express.Request & { authUser: SessionUser }).authUser
+    const askAi = (user as { askAi?: boolean }).askAi === true
+    if ((user.role === 'Viewer' && !askAi) || !moduleAllowed(user, 'ai'))
+      return void res.status(403).json({ error: 'Your account cannot use Jarvis.' })
+    const cleaned = cleanJarvisEmailRequest(req.body)
+    if ('error' in cleaned) return void res.status(400).json({ error: cleaned.error })
+    const { request } = cleaned
+    try {
+      const tenant = String(tenantIdForUser(user))
+      const ai = await aiAgents.active(tenant, 'ba_assistant')
+      if (!ai) return void res.status(503).json({ error: AI_UNAVAILABLE.ba_assistant })
+      let tasks: ReturnType<typeof emailWriterTasks> = []
+      if (request.taskIds.length) {
+        const stored = (await ensureTenantFollowUpsCurrent(tenant)).data || emptyTenantData()
+        // Only tasks this person may see.
+        tasks = emailWriterTasks(scopedState(stored, scopeFor(stored, user.id)), request.taskIds)
+      }
+      // The email being answered, only when it is the person's own.
+      const replyTo = request.replyToId && deps.email ? await deps.email(tenant, user.id, request.replyToId) : null
+      const output = await runTenantAi(
+        ai.secret,
+        ai.config,
+        EMAIL_WRITER_INSTRUCTIONS,
+        emailWriterInput(request, { tasks, replyTo, sender: user.name }),
+        45000,
+        4000,
+      )
+      const draft = cleanJarvisEmailDraft(parseModelJson(output), request)
+      if (!draft) return void res.status(502).json({ error: 'Jarvis did not return an email. Try again.' })
+      res.json(draft)
+    } catch (error) {
+      const failure = describeAiFailure(error, 'Jarvis email draft')
+      console.error(failure.log)
+      res.status(502).json({ error: failure.message, reason: failure.kind })
     }
   })
 }

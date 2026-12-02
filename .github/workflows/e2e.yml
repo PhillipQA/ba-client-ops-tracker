@@ -90,9 +90,10 @@ jobs:
             echo 'The screenshots did not change.'
             exit 0
           fi
-          # No [skip ci] here: a push made with the workflow's own token never starts workflows anyway, and [skip ci]
-          # on a pull request's last commit also skips the Build number workflow when the pull request is merged.
-          git commit --quiet -m "E2E screenshots (run ${{ github.run_number }})"
+          # [skip ci]: this commit only adds screenshots. Without it GitHub starts Build and End-to-end tests again for
+          # this push (waiting for approval), and an approved run commits screenshots again, in a loop. Build number
+          # runs on pull_request_target, which [skip ci] does not affect, so merges are still counted.
+          git commit --quiet -m "E2E screenshots (run ${{ github.run_number }}) [skip ci]"
           for attempt in 1 2 3; do
             if git push --quiet origin "HEAD:$BRANCH"; then
               echo "Screenshots committed to $BRANCH."

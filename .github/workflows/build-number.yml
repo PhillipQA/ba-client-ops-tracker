@@ -4,8 +4,12 @@ name: Build number
 # B02…). A pull request that changes src/shared/version.ts itself sets the version by hand and is not counted. The
 # bump is its own small commit on main; the last step asks Northflank to build it (see there).
 
+# pull_request_target, not pull_request: a pull request's last commit is often the E2E screenshot commit, whose
+# [skip ci] would skip a pull_request workflow, so the merge was not counted (B127 to B133). [skip ci] does not apply to
+# pull_request_target. This runs from main's copy of the workflow, only after a merge, and checks out main, never the
+# pull request's own code.
 on:
-  pull_request:
+  pull_request_target:
     types: [closed]
     branches: [main]
 

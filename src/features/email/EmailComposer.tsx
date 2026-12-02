@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { FolderOpen, Mail, Maximize2, Minimize2, Minus, Paperclip, Send, Undo2, X } from 'lucide-react'
+import { FolderOpen, Mail, Maximize2, Minimize2, Minus, Paperclip, Send, Sparkles, Undo2, X } from 'lucide-react'
 import type { Client, Project, UserAccount, WorkItem } from '../../shared/types'
 import {
   EMAIL_LIMITS,
@@ -18,6 +18,7 @@ import { searchContacts } from '../../shared/contactSearch'
 import { MentionTextarea } from './MentionTextarea'
 import { activeMentions, type Mention } from './emailMentions'
 import './emailComposer.css'
+import { JarvisEmailBar } from './JarvisEmailBar'
 import { useIsClosed } from '../tasks/openWork'
 import ClientSelect, { SearchSelect } from '../../shared/ui/SearchSelect'
 import { applyTemplateBody, emailStore, signatureBlock, type EmailTemplate } from './emailStore'
@@ -357,6 +358,11 @@ export function EmailComposer({
   const [managing, setManaging] = useState(false)
   const [saveAs, setSaveAs] = useState<{ subject: string; body: string } | undefined>(undefined)
   const [taskIds, setTaskIds] = useState<string[]>(prefill.taskIds ?? [])
+  // Jarvis can write or polish the email when the person may use the AI BA Assistant (the server checks again).
+  const canAskJarvis =
+    currentUser.modules.includes('ai') &&
+    (currentUser.role !== 'Viewer' || Boolean((currentUser as { askAi?: boolean }).askAi))
+  const [jarvisOpen, setJarvisOpen] = useState(false)
   const [driveFiles, setDriveFiles] = useState<DriveRef[]>(prefill.driveFiles ?? [])
   const [uploads, setUploads] = useState<Upload[]>(prefill.uploads ?? [])
   const [status, setStatus] = useState<Status | null>(null),
@@ -842,10 +848,37 @@ export function EmailComposer({
               </span>
             </div>
           )}
-          <label>
-            Subject
-            <input value={subject} maxLength={EMAIL_LIMITS.subject} onChange={e => setSubject(e.target.value)} />
-          </label>
+          <div className="email-subject-row">
+            <label>
+              Subject
+              <input value={subject} maxLength={EMAIL_LIMITS.subject} onChange={e => setSubject(e.target.value)} />
+            </label>
+            {canAskJarvis && (
+              <button
+                type="button"
+                className={`email-jarvis-toggle${jarvisOpen ? ' is-open' : ''}`}
+                aria-expanded={jarvisOpen}
+                aria-label={jarvisOpen ? 'Close Jarvis' : 'Ask Jarvis to write or polish this email'}
+                title={jarvisOpen ? 'Close Jarvis' : 'Ask Jarvis to write or polish this email'}
+                onClick={() => setJarvisOpen(open => !open)}
+              >
+                <Sparkles size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {canAskJarvis && jarvisOpen && (
+            <JarvisEmailBar
+              current={{ subject, message: withoutSignature(message, signatureBlock(signature.current)) }}
+              to={to}
+              taskIds={taskIds}
+              replyToId={prefill.replyToId}
+              onApply={draft => {
+                setSubject(draft.subject)
+                setMessage(withSignature(draft.message, signatureBlock(signature.current)))
+              }}
+              onClose={() => setJarvisOpen(false)}
+            />
+          )}
           <label>
             Message
             <MentionTextarea
@@ -1078,4 +1111,12 @@ export function EmailComposer({
       {manager}
     </section>
   )
+}
+
+/** The message without an old-style signature block at its end (Jarvis works on the person's own words only). */
+function withoutSignature(message: string, block: string) {
+  return block.trim() && message.endsWith(block) ? message.slice(0, -block.length) : message
+}
+function withSignature(message: string, block: string) {
+  return block.trim() ? `${message.replace(/\s+$/, '')}${block}` : message
 }
