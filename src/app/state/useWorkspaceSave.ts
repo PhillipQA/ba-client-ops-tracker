@@ -10,6 +10,7 @@ import { loadNotifications } from '../../features/notifications/notifications'
 import type { TaskCommentMutationResult } from '../../features/tasks/taskComments'
 import type { TimeEntryMutationResult } from '../../features/tasks/timeEntries'
 import type { Client, Project, AppNotification, WorkActivityEvent } from '../../shared/types'
+import { withStartedSubtaskDates } from '../../features/tasks/subtaskStart'
 import { withRecurrences } from '../../features/tasks/recurrence'
 import { defaultWaitingOn } from '../../features/tasks/waitingOn'
 import {
@@ -84,6 +85,9 @@ export function useWorkspaceSave(ui: UiState) {
           ...next.activity,
         ],
       }
+    // A subtask just set to In Progress or Ongoing is followed up today and due the next working day (subtaskStart.ts).
+    const started = withStartedSubtaskDates(storeRef.current.items, next.items, next.taskSettings, today)
+    if (started !== next.items) next = { ...next, items: started }
     try {
       assertLifecycleMutation(storeRef.current, next, authUser)
       assertRtmMutation(storeRef.current, next, authUser)
