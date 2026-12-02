@@ -22,6 +22,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx biome format --write src/features/email/jarvisEmail.ts src/features/email/JarvisEmailBar.tsx src/features/email/EmailComposer.tsx src/features/email/emailComposer.css server/ai/email-writer.ts server/ai/assistant-routes.ts tests/jarvis-email.test.ts || true; git diff > format.diff; echo FORMAT-DIFF-START; base64 -w0 format.diff; echo; echo FORMAT-DIFF-END; git checkout -- .
       - run: npm run build
       # Formatting and lint errors fail the build; warnings are listed in the run's annotations.
       - name: Biome check
