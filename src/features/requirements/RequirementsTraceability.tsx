@@ -47,6 +47,7 @@ import { CaseRunHistory, TestRunsTab, useRtmTestRuns, useRtmVerdicts, verdictSum
 import { DefectEditor, DefectsTab, RequirementDefects, useRtmDefects, type DefectEditorState } from './Defects'
 import { isOpenDefect } from './defects'
 import { ReleaseReadinessTab } from './ReleaseReadiness'
+import { TestCaseSuggest } from './TestCaseSuggest'
 import { testCaseCoverage } from './testCases'
 import ClientSelect from '../../shared/ui/SearchSelect'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
@@ -741,7 +742,8 @@ export default function RequirementsTraceability({
     [notice, setNotice] = useState('')
   const [caseEditor, setCaseEditor] = useState<{ id?: string; requirementId?: string } | null>(null),
     [caseImport, setCaseImport] = useState(false),
-    [defectEditor, setDefectEditor] = useState<DefectEditorState | null>(null)
+    [defectEditor, setDefectEditor] = useState<DefectEditorState | null>(null),
+    [caseSuggest, setCaseSuggest] = useState<{ requirementId?: string } | null>(null)
   const importInput = useRef<HTMLInputElement>(null),
     matrices = store.rtms || [],
     matrix = matrices.find(m => m.id === matrixId)
@@ -1403,6 +1405,7 @@ export default function RequirementsTraceability({
               onOpen={setCaseEditor}
               onImport={() => setCaseImport(true)}
               latest={runs.ready ? runs.latest : undefined}
+              onSuggest={() => setCaseSuggest({})}
             />
           )}
           {tab === 'release' && (
@@ -1637,6 +1640,20 @@ export default function RequirementsTraceability({
           }}
         />
       )}
+      {matrix && caseSuggest && writable && (
+        <TestCaseSuggest
+          key={caseSuggest.requirementId || 'all'}
+          matrix={matrix}
+          tests={tests}
+          requirementId={caseSuggest.requirementId}
+          onClose={() => setCaseSuggest(null)}
+          onDone={message => {
+            setNotice(message)
+            setError('')
+            testVerdicts.reload()
+          }}
+        />
+      )}
       {matrix && caseImport && writable && (
         <TestCaseImport
           key={matrix.id}
@@ -1698,6 +1715,10 @@ export default function RequirementsTraceability({
                   tests={tests}
                   writable={writable}
                   latest={runs.ready ? runs.latest : undefined}
+                  onSuggest={requirementId => {
+                    setStageEditor(null)
+                    setCaseSuggest({ requirementId })
+                  }}
                   onOpen={editor => {
                     setStageEditor(null)
                     setCaseEditor(editor)
