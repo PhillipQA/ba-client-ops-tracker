@@ -139,13 +139,33 @@ export function useWorkspaceSave(ui: UiState) {
     assertRtmMutation(current, next, authUser)
     let savedState = reconcileRtm(current, next, authUser)
     if (cloudStatus !== 'local') {
-      const saved = await queueCloudStoreSave(savedState)
-      if (!saved.configured) throw new Error('Cloud storage is unavailable. Your RTM was not saved.')
+      // On screen before it is saved, like every other edit. The server answers with its own RTM history for this save
+      // (cloudStore's `adjusted`); with the RTM already on screen that is laid over it, not taken for someone else's
+      // change to the same record, which stopped every RTM save with a save conflict.
+      storeRef.current = savedState
+      setStore(savedState)
+      const undo = () => {
+        if (storeRef.current !== savedState) return
+        storeRef.current = current
+        setStore(current)
+      }
+      let saved: Awaited<ReturnType<typeof queueCloudStoreSave>>
+      try {
+        saved = await queueCloudStoreSave(savedState)
+      } catch (error) {
+        undo()
+        throw error
+      }
+      if (!saved.configured) {
+        undo()
+        throw new Error('Cloud storage is unavailable. Your RTM was not saved.')
+      }
       setLastCloudSync(saved.updatedAt || new Date().toISOString())
       setCloudStatus('synced')
       setCloudMessage('Database synced')
       const refreshed = await loadCloudStore<Store>().catch(() => null)
-      if (refreshed?.data) savedState = normalizeStore(refreshed.data)
+      // Without a fresh copy, what is on screen now: the save with the server's history laid over it.
+      savedState = refreshed?.data ? normalizeStore(refreshed.data) : storeRef.current
     }
     storeRef.current = savedState
     setStore(savedState)
