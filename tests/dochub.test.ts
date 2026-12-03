@@ -1158,6 +1158,7 @@ const withProject = (f: ReturnType<typeof fixture>) => {
     const state = f.states.get(tenant)
     state.projects = [{ id: 'project', name: 'Rollout', clientId: 'client', status: 'Active' }]
     state.items[0].projectId = 'project'
+    state.items[0].type = 'Task'
   }
   f.deps.today = () => '2026-12-04' // a Friday
   return f

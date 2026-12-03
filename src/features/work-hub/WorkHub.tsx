@@ -477,7 +477,7 @@ export default function WorkHub({
   const source = tab.toLowerCase() as WorkHubSource
   // The DocHub tab has no messages to sync; it keeps its own list.
   const sourceRevision = source === 'manual' ? hubSync.manualRevision : (hubSync.integrations[source]?.revision ?? 0)
-  const showDocHub = currentUser.modules.some(module => DOCHUB_MODULES.includes(module))
+  const showDocHub = (currentUser.modules || []).some(module => DOCHUB_MODULES.includes(module))
   const tabs = [...WORK_HUB_TABS, ...(showDocHub ? [{ id: 'DocHub', label: 'DocHub' } as const] : [])]
   const reloadMessages = () => {
     workHubSync.invalidate(source)
