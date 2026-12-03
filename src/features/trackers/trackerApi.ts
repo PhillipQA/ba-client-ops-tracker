@@ -230,6 +230,8 @@ export const trackerApi = {
         gantt: boolean
         /** The account Drive's folders it was made in; empty when it went to the person's own Drive. */
         folder?: string[]
+        /** Email domains whose people can edit it too (account Drive only). */
+        editorDomains?: string[]
       }
     >('POST', `/${id}/source/create`, { title }),
   /** Adds a Gantt chart tab to the connected Sheet, or draws it again. */
