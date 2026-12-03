@@ -4756,8 +4756,9 @@ span.trk-git-badge:not(.trk-chip) {
   border-top: 1px solid var(--k-border);
 }
 .trk-qa-finish .trk-button.danger {
-  border-color: var(--k-danger);
-  background: var(--k-danger);
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
 }
 .trk-qa-error {
   margin: 0;

@@ -309,7 +309,7 @@ function TicketTest({
               text('ticket'),
               type,
               text('developer') && `Developer: ${text('developer')}`,
-              retest ? `Retest ${retest}` : '',
+              (finished ? finished.retest : retest) ? `Retest ${finished ? finished.retest : retest}` : '',
             ]
               .filter(Boolean)
               .join(' · ')}
