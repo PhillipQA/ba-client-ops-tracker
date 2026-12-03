@@ -11,6 +11,15 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### New tracker Sheets are editable by everyone at the company
+- **No database update.**
+- **Who can edit:** a Google Sheet made from a tracker (**Create Google Sheet**) in the account Google Drive is no longer limited to the person who made it. Anyone with an **@iripple.com** or **@iripple.net** email can edit it, using its link (it is not listed in their Drive search).
+- **Domains are a setting:** server setting `SHEET_EDITOR_DOMAINS` (comma-separated). Set it empty to go back to the maker only.
+- **If Google refuses a domain** (not a Google Workspace domain, or sharing outside the organisation is blocked), the Sheet is still made, the refusal is logged, and the message only names the domains that were shared.
+- **Not covered:**
+  - Sheets made before this release. Share them from Google Sheets.
+  - Sheets made in a person's own Drive (when no account Drive is connected): the app may not change their sharing.
+
 ### Starting a subtask sets its dates
 - **No database update.**
 - When a **subtask** is set to **In Progress** or **Ongoing** (any status with that name, never a closed one), its **follow-up becomes today** and its **due date the next working day**. Friday, Saturday and Sunday give Monday.
