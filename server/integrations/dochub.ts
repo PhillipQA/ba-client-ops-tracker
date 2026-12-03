@@ -52,12 +52,6 @@ const missingOn404 = (error: unknown): never => {
   if (error instanceof DocHubError && error.providerStatus === 404) throw new MissingInDocHub()
   throw error
 }
-/** DocHub answered 404 while looking a document up by its ID. */
-const notFoundInDocHub = (error: unknown): never => {
-  if (error instanceof DocHubError && error.providerStatus === 404)
-    throw new DocHubError('That document was not found in DocHub. It may have been deleted there.', 404)
-  throw error
-}
 const actorName = (actor: any) =>
   String(actor?.name || actor?.username || 'User')
     .trim()
@@ -309,8 +303,6 @@ const documentFields = [
   'driveFile',
   'driveNote',
   'driveError',
-  'tracked',
-  'docHubOwner',
 ]
 const documentProjection = documentFields.map(field => `${field}:data->${field}`).join(',')
 export function documentHistoryRevision(rows: any[]) {
@@ -345,8 +337,6 @@ function mirrorProjection(doc: any) {
     .digest('hex')
 }
 
-/** A DocHub document ID as the API gives it. */
-const DOCUMENT_ID = /^[a-zA-Z0-9_-]{3,120}$/
 const firstOpenStatus = (state: any) =>
   String((state?.taskSettings?.statuses || []).find((status: any) => status && !status.closed)?.label || 'Open')
 const text = (value: unknown, max: number) =>
@@ -354,61 +344,6 @@ const text = (value: unknown, max: number) =>
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max)
-/** Who owns or made a document in DocHub, when the API says. */
-const ownerName = (row: any) =>
-  text(
-    row?.owner?.name ||
-      row?.ownerName ||
-      row?.owner_name ||
-      row?.user?.name ||
-      row?.createdBy?.name ||
-      row?.creator?.name ||
-      [row?.owner?.firstName, row?.owner?.lastName].filter(Boolean).join(' ') ||
-      row?.owner?.email ||
-      '',
-    120,
-  )
-/**
- * One document from DocHub's document list, read tolerantly (the list may come as plain rows or as JSON:API rows with
- * `attributes`). Templates, deleted documents and rows without a usable ID give null.
- */
-export function docHubListEntry(raw: any) {
-  const row = raw?.attributes ? { id: raw.id, ...raw.attributes } : raw || {}
-  const documentId = String(row.id ?? row.documentId ?? '').trim()
-  if (
-    !DOCUMENT_ID.test(documentId) ||
-    row.isTemplate ||
-    row.is_template ||
-    row.deletedAt ||
-    row.deleted_at ||
-    row.trashed
-  )
-    return null
-  return {
-    documentId,
-    title: text(row.title || row.name || row.fileName || row.filename, 180) || 'Untitled document',
-    ownerName: ownerName(row),
-    createdAt: String(row.createdAt || row.created_at || row.dateCreated || ''),
-    updatedAt: String(row.updatedAt || row.updated_at || row.modifiedAt || ''),
-    signRequestId: String(row.signRequestId || row.sign_request_id || ''),
-    documentUrl: docHubUrl(row.fullUrl || row.url) || docHubUrl(`https://dochub.com/d/${docHubId(documentId)}`),
-  }
-}
-/** Every usable document in a DocHub list answer, once each, newest first. */
-export function docHubListEntries(body: any) {
-  const rows = Array.isArray(body)
-    ? body
-    : Array.isArray(body?.data)
-      ? body.data
-      : Array.isArray(body?.documents)
-        ? body.documents
-        : []
-  const seen = new Set<string>()
-  return rows
-    .map(docHubListEntry)
-    .filter((entry: any) => entry && !seen.has(entry.documentId) && seen.add(entry.documentId))
-    .sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)))
-}
 
 export function createDocHubService(deps: Deps) {
   const { db } = deps
@@ -673,8 +608,7 @@ export function createDocHubService(deps: Deps) {
           doc.documentUrl =
             docHubUrl(remoteDocument.fullUrl) || docHubUrl(`https://dochub.com/d/${docHubId(doc.documentId)}`)
           doc.signRequestId = remoteDocument.signRequestId || doc.signRequestId
-          // A tracked document was made outside this app: its recipients are DocHub's to manage, not ours.
-          if (!doc.signRequestId && !doc.tracked) {
+          if (!doc.signRequestId) {
             const existing = await api.call(`/document-roles?filter[documentId]=${docHubId(doc.documentId)}`)
             const roles = (Array.isArray(existing.data) ? existing.data : []).map((r: any) =>
               r.attributes ? { id: r.id, ...r.attributes } : r,
@@ -808,9 +742,7 @@ export function createDocHubService(deps: Deps) {
             }
           }
           const messages: Record<string, string> = {
-            SETUP_REQUIRED: doc.tracked
-              ? 'Not sent for signature yet in DocHub.'
-              : 'Signer emails prepared. Signature setup required; no invitations sent.',
+            SETUP_REQUIRED: 'Signer emails prepared. Signature setup required; no invitations sent.',
             PREPARING: 'Unsent signing draft created. Open DocHub to place and assign signature fields.',
             READY_TO_REVIEW: 'Required signature fields found for all recipients. Review and send in DocHub.',
             SENT: 'Sent for signature in DocHub.',
@@ -826,11 +758,6 @@ export function createDocHubService(deps: Deps) {
           }
           if (messages[doc.status])
             addEvent(doc, `status:${doc.status}`, messages[doc.status], doc.status === 'COMPLETED')
-          // A document already fully signed when someone started tracking it: no "Signature complete" notification.
-          if (doc.firstCheckPending) {
-            if (doc.status === 'COMPLETED') doc.completionNotified = true
-            delete doc.firstCheckPending
-          }
         }
       } catch (e) {
         if (e instanceof MissingInDocHub) {
@@ -900,12 +827,12 @@ export function createDocHubService(deps: Deps) {
     return { task, clientId: ctx.clientId || '', projectId: ctx.projectId || '' }
   }
   /**
-   * A task, or a subtask under an open task, made for a document in Work Hub › DocHub. It starts today and is assigned
-   * to the person; one made while uploading is followed up the next working day (see newWorkDates). It is saved before
-   * the document so the document can link to it. Asking again with the same ID (a retry after a lost answer) gives the
+   * A task, or a subtask under an open task, made for a document uploaded in Work Hub › DocHub. It starts today, is
+   * followed up the next working day (see newWorkDates) and is assigned to the person. It is saved before the document
+   * so the document can link to it. Asking again with the same ID (a retry after a lost answer) gives the
    * task made the first time instead of a second one.
    */
-  async function createWorkFor(tenant: string, user: any, spec: any, from: 'upload' | 'track', documentTitle: string) {
+  async function createWorkFor(tenant: string, user: any, spec: any, documentTitle: string) {
     const id = String(spec?.id || '')
     if (!uuid.test(id)) throw new DocHubError('A valid new task ID is required.')
     if (user.role === 'Viewer' || (!user.modules?.includes('items') && user.role !== 'Administrator'))
@@ -975,7 +902,7 @@ export function createDocHubService(deps: Deps) {
         assignedToUserId: user.id,
         dateRaised: today,
         dueDate: '',
-        ...newWorkDates(today, from),
+        ...newWorkDates(today),
         description: `Made for the DocHub document “${text(documentTitle, 180) || title}”.`,
         resolution: '',
         source: 'Internal',
@@ -1014,7 +941,7 @@ export function createDocHubService(deps: Deps) {
       }
       // Work Hub upload: a new task or subtask for the document, made first so the document can link to it.
       if (!clean.taskId && input?.newTask)
-        clean.taskId = String((await createWorkFor(tenant, user, input.newTask, 'upload', clean.title)).id)
+        clean.taskId = String((await createWorkFor(tenant, user, input.newTask, clean.title)).id)
       const current = (await deps.load(tenant)).data
       const ctx = linkedContext(current, user, {
         taskId: clean.taskId,
@@ -1045,142 +972,6 @@ export function createDocHubService(deps: Deps) {
       await save(tenant, doc)
     })
     return refresh(tenant, clean.id, true)
-  }
-  /** DocHub's document list for this account, read at most every 2 minutes (20 seconds when asked to check now). */
-  const remoteLists = new Map<string, { at: number; entries: any[] }>()
-  /**
-   * Documents in the account's DocHub that this tracker does not track yet: sent from DocHub itself, or made by someone
-   * outside the app. Shown to everyone who can see DocHub documents, so anyone can start tracking one.
-   */
-  async function untracked(tenant: string, fresh = false) {
-    const api = await active(tenant)
-    let cached = remoteLists.get(tenant)
-    const age = cached ? Date.now() - cached.at : Infinity
-    if (age > 120_000 || (fresh && age > 20_000)) {
-      cached = { at: Date.now(), entries: docHubListEntries(await api.call('/documents?perPage=100')) }
-      remoteLists.set(tenant, cached)
-    }
-    const entries = cached!.entries
-    if (!entries.length) return []
-    const [tracked, recent] = await Promise.all([
-      database()
-        .from('tenant_dochub_documents')
-        .select('document_id')
-        .eq('tenant_id', tenant)
-        .in(
-          'document_id',
-          entries.map(entry => entry.documentId),
-        ),
-      documentQuery(tenant, 'title:data->title,documentId:data->documentId'),
-    ])
-    check(tracked.error)
-    check(recent.error)
-    const ids = new Set((tracked.data || []).map((row: any) => String(row.document_id)))
-    // A document this app is still uploading has no DocHub ID here yet: leave it out by its title meanwhile.
-    const uploading = new Set(
-      (recent.data || []).filter((row: any) => !row.documentId).map((row: any) => String(row.title || '')),
-    )
-    return entries.filter(entry => !ids.has(entry.documentId) && !uploading.has(entry.title))
-  }
-  /** A closer look at one DocHub document before tracking it: its status and who signs (names only). */
-  async function preview(tenant: string, documentId: string) {
-    if (!DOCUMENT_ID.test(documentId)) throw new DocHubError('Choose a DocHub document.')
-    const api = await active(tenant)
-    const remote = await api.call(`/documents/${docHubId(documentId)}`).catch(notFoundInDocHub)
-    if (remote.isTemplate) throw new DocHubError('Templates cannot be tracked. Choose a regular document.')
-    const entry = docHubListEntry({ ...remote, id: remote.id || documentId })
-    let status = 'SETUP_REQUIRED',
-      signers: { name: string; signed: boolean }[] = []
-    if (remote.signRequestId) {
-      const request = await api
-        .call(`/sign-requests/${docHubId(remote.signRequestId)}?include=document,signers.user`)
-        .catch(() => null)
-      if (request) {
-        status = signingStatus(request)
-        signers = (Array.isArray(request.signersData) ? request.signersData : [])
-          .filter((signer: any) => !signer.removed)
-          .map((signer: any) => ({
-            name: text(signer.name || signer.email || 'Signatory', 100),
-            signed: Boolean(signer.signedAt || signer.status === 'FINALIZED'),
-          }))
-      } else status = 'UNKNOWN'
-    }
-    return { ...entry, status, signers }
-  }
-  /**
-   * Starts tracking a document already in DocHub: linked to a task or subtask (an existing one, or one made here), it
-   * joins the DocHub list and updates like the others. Nothing is changed in DocHub: no recipients or drafts are added.
-   */
-  async function track(tenant: string, user: any, input: any) {
-    const id = String(input?.id || '')
-    if (!uuid.test(id)) throw new DocHubError('A valid tracking ID is required.')
-    const documentId = String(input?.documentId || '').trim()
-    if (!DOCUMENT_ID.test(documentId)) throw new DocHubError('Choose a DocHub document.')
-    if (!isDocHubKind(input?.kind)) throw new DocHubError(`Choose a document type: ${DOCHUB_KINDS.join(', ')}.`)
-    const followUpDays = input?.followUpDays === undefined ? 3 : Number(input.followUpDays)
-    if (!Number.isInteger(followUpDays) || followUpDays < 0 || followUpDays > 90)
-      throw new DocHubError('Follow-up must be from 0 to 90 days.')
-    if (!input?.taskId && !input?.newTask)
-      throw new DocHubError('Link the document to a task or subtask, or add a new one for it.')
-    const api = await active(tenant)
-    await locked(`${tenant}:track:${documentId}`, async () => {
-      let existing: any
-      try {
-        existing = await load(tenant, id)
-      } catch (e) {
-        if (!(e instanceof DocHubError) || e.status !== 404) throw e
-      }
-      // A retry after a lost answer: this tracking ID already holds the document.
-      if (existing) {
-        if (existing.documentId !== documentId)
-          throw new DocHubError('This tracking ID already belongs to another document.', 409)
-        return
-      }
-      const other = await database()
-        .from('tenant_dochub_documents')
-        .select('id')
-        .eq('tenant_id', tenant)
-        .eq('document_id', documentId)
-        .maybeSingle()
-      check(other.error)
-      if (other.data) throw new DocHubError('This DocHub document is already tracked.', 409)
-      const remote = await api.call(`/documents/${docHubId(documentId)}`).catch(notFoundInDocHub)
-      if (remote.isTemplate) throw new DocHubError('Templates cannot be tracked. Choose a regular document.')
-      const title = text(input?.title || remote.title || remote.name, 180) || 'DocHub document'
-      const taskId = input?.taskId
-        ? String(input.taskId)
-        : String((await createWorkFor(tenant, user, input.newTask, 'track', title)).id)
-      const current = (await deps.load(tenant)).data
-      const ctx = linkedContext(current, user, { taskId })
-      const name = actorName(user)
-      const doc = {
-        id,
-        kind: input.kind,
-        title,
-        fileName: '',
-        documentId,
-        signers: [],
-        sequential: false,
-        followUpDays,
-        taskId,
-        clientId: ctx.clientId,
-        projectId: ctx.projectId,
-        createdBy: user.id,
-        createdByName: name,
-        createdAt: new Date().toISOString(),
-        docHubOwner: ownerName(remote),
-        status: 'UPLOADED',
-        events: [],
-        // Made outside this app: never add recipients or a signing draft to it.
-        tracked: true,
-        rolesPrepared: true,
-        draftAttempted: true,
-        firstCheckPending: true,
-      }
-      addEvent(doc, 'tracked', `${name} started tracking this document from DocHub. Nothing was changed in DocHub.`)
-      await save(tenant, doc)
-    })
-    return refresh(tenant, id, true)
   }
   async function notifySigner(tenant: string, id: string, signerId: string, actor: any) {
     const refreshed = await refresh(tenant, id, true)
@@ -1427,9 +1218,6 @@ export function createDocHubService(deps: Deps) {
     revision,
     mirror,
     prepare,
-    untracked,
-    preview,
-    track,
     refresh,
     notifySigner,
     voidRequest,
@@ -1711,29 +1499,6 @@ export function registerDocHubRoutes(app: Express, deps: Deps, service = createD
     wrap(async (req, res) => {
       const u = write(req)
       res.json({ document: publicDocument(await service.prepare(tenant(req), u, req.body)) })
-    }),
-  )
-  // Work Hub › DocHub: documents in the account's DocHub not tracked here yet, for everyone who can see DocHub.
-  app.get(
-    '/api/dochub/untracked',
-    ...scope,
-    wrap(async (req, res) => {
-      res.json({ documents: await service.untracked(tenant(req), req.query.fresh === '1') })
-    }),
-  )
-  app.get(
-    '/api/dochub/untracked/:documentId',
-    ...scope,
-    wrap(async (req, res) => {
-      res.json({ document: await service.preview(tenant(req), String(req.params.documentId)) })
-    }),
-  )
-  app.post(
-    '/api/dochub/track',
-    ...scope,
-    wrap(async (req, res) => {
-      const u = write(req)
-      res.json({ document: publicDocument(await service.track(tenant(req), u, req.body)) })
     }),
   )
   app.post(
