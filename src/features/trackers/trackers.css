@@ -4514,3 +4514,312 @@ span.trk-git-badge:not(.trk-chip) {
   background: var(--k-accent-soft, rgba(52, 140, 230, 0.15));
   font-size: 10px;
 }
+
+/* QA ticket queue: the Test view (qaTickets.ts, TrackerQaTest.tsx) */
+.trk-qa {
+  display: grid;
+  gap: 14px;
+}
+.trk-qa-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.trk-qa-counts > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--k-border);
+  border-radius: 10px;
+  background: var(--k-solid);
+}
+.trk-qa-counts strong {
+  font-size: 20px;
+}
+.trk-qa-counts span,
+.trk-qa-none,
+.trk-qa-note,
+.trk-qa-head small,
+.trk-qa-finish span,
+.trk-qa-history summary span,
+.trk-qa-tools small {
+  color: var(--k-muted);
+  font-size: 12.5px;
+}
+.trk-qa-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-start;
+}
+.trk-qa-queue {
+  display: grid;
+  gap: 10px;
+  flex: 1 1 240px;
+  max-width: 300px;
+  padding: 12px;
+  border: 1px solid var(--k-border);
+  border-radius: 12px;
+  background: var(--k-solid);
+}
+.trk-qa-queue h3,
+.trk-qa-queue summary {
+  margin: 0 0 4px;
+  color: var(--k-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: default;
+}
+.trk-qa-queue summary {
+  cursor: pointer;
+}
+.trk-qa-queue ul,
+.trk-qa-history ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trk-qa-queue li button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.trk-qa-queue li button:hover,
+.trk-qa-queue li button.on {
+  border-color: var(--k-accent);
+  background: var(--k-accent-soft);
+}
+.trk-qa-queue li small {
+  color: var(--k-muted);
+  font-size: 11.5px;
+}
+.trk-qa-ticket {
+  display: grid;
+  gap: 14px;
+  flex: 999 1 520px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--k-border);
+  border-radius: 12px;
+  background: var(--k-solid);
+}
+.trk-qa-empty h3 {
+  margin: 0;
+}
+.trk-qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trk-qa-head h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.trk-qa-head-actions,
+.trk-qa-status-actions,
+.trk-qa-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.trk-qa-description {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--k-soft);
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.trk-qa-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.trk-qa-fields label,
+.trk-qa-comment {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.trk-qa-fields .wide {
+  grid-column: span 2;
+}
+.trk-qa input,
+.trk-qa select,
+.trk-qa textarea {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--k-border);
+  border-radius: 8px;
+  background: var(--k-soft);
+  color: var(--k-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+}
+.trk-qa textarea {
+  resize: vertical;
+}
+.trk-qa-checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: qa-check;
+}
+.trk-qa-checks li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--k-border);
+  border-radius: 10px;
+  counter-increment: qa-check;
+}
+.trk-qa-checks li::before {
+  content: counter(qa-check);
+  padding-top: 8px;
+  color: var(--k-muted);
+  font-weight: 700;
+}
+.trk-qa-checks li.failed {
+  border-color: var(--k-danger);
+}
+.trk-qa-check-text {
+  display: grid;
+  gap: 6px;
+}
+.trk-qa-checks textarea {
+  grid-column: 2 / -1;
+}
+.trk-qa-marks {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.trk-qa-mark {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--k-border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--k-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.trk-qa-mark-pass[aria-pressed="true"] {
+  border-color: #16a34a;
+  background: #16a34a;
+  color: #fff;
+}
+.trk-qa-mark-fail[aria-pressed="true"] {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}
+.trk-qa-mark-blocked[aria-pressed="true"] {
+  border-color: #d97706;
+  background: #d97706;
+  color: #fff;
+}
+.trk-qa-comment > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.trk-qa-finish {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--k-border);
+}
+.trk-qa-finish .trk-button.danger {
+  border-color: var(--k-danger);
+  background: var(--k-danger);
+}
+.trk-qa-error {
+  margin: 0;
+  color: var(--k-danger);
+  font-size: 13px;
+}
+.trk-qa-done {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--k-border);
+  border-radius: 10px;
+}
+.trk-qa-done.trk-qa-passed {
+  border-color: #16a34a;
+}
+.trk-qa-done.trk-qa-failed {
+  border-color: var(--k-danger);
+}
+.trk-qa-done.trk-qa-blocked {
+  border-color: #d97706;
+}
+.trk-qa-done .trk-button {
+  justify-self: start;
+}
+.trk-qa-history h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.trk-qa-history summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.trk-qa-history details ul {
+  margin: 6px 0 4px 18px;
+  font-size: 12.5px;
+}
+.trk-qa-add {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--k-accent);
+  border-radius: 12px;
+  background: var(--k-solid);
+}
+.trk-qa-add h3 {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .trk-qa-queue {
+    max-width: none;
+  }
+  .trk-qa-fields .wide {
+    grid-column: auto;
+  }
+  .trk-qa-checks li {
+    grid-template-columns: 22px minmax(0, 1fr);
+  }
+  .trk-qa-marks {
+    grid-column: 2;
+  }
+}

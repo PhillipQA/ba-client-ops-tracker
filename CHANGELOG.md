@@ -11,6 +11,14 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Trackers: QA ticket queue for backlog tickets (RTM for QA, phase 6)
+- **No database update.** Tests are kept in the tracker's change history (`tenant_tracker_changes`, kind `qa_test`).
+- **New template, QA ticket queue**, for backlog tickets that don't follow an RTM (bug fixes and small changes from the team's queue): Ticket, Title, Type (Bug, Change, Task), QA status (Ready for QA, Testing, To retest, Passed, Failed, Blocked), Retests, Build, Environment, Developer, Tester, Ready since, Last tested, Ticket link and Description. Each row is a task, so time logs go to Seeds as usual; setting QA status to Passed completes the task, and reopening the task sets it back to To retest.
+- **New Test view** on QA ticket queues (it opens there), next to Grid, Board, Calendar and Timeline: counts by QA status, the queue on the left (To retest first, then Ready for QA, Testing, Blocked, Failed; Passed folded away), and the chosen ticket on the right.
+- **Testing a ticket**: Start testing (sets QA status to Testing and you as Tester), build and environment, a checklist to start from (Bug fix, Change, Smoke test; checks can be changed, added or removed), Pass / Fail / Blocked per check with what actually happened, Pass all, and screenshots kept with the ticket's task. A comment for the ticket is written from the checks (no AI) for you to copy into the team's ticket tool.
+- **Finishing** keeps the test in the ticket's history and sets its QA status, build, environment, retest count and last-tested date. A failed ticket gets **Fixed: ready to retest**, which runs the same checks again as Retest 1, 2…; every earlier test stays listed with its checks. **Add ticket** adds a ticket by its ID, title, type, developer, build and link.
+- [src/features/trackers/qaTickets.ts](src/features/trackers/qaTickets.ts), [src/features/trackers/TrackerQaTest.tsx](src/features/trackers/TrackerQaTest.tsx), [server/trackers/tracker-qa-tests.ts](server/trackers/tracker-qa-tests.ts). Pulling tickets from ClickUp and sending results back is a later step.
+
 ### Requirements & Traceability: defects (RTM for QA, phase 3)
 - **Database update needed: schema v50** (`database/migrations/schema-v50-rtm-defects.sql`, after v49). Run it before deploying. Until it is run, the Defects tab says which file to run; test runs and everything else work as before.
 - **Raise defect from a failed case**: in a test run, a failed or blocked case gets **Raise defect**. The defect is filled in from the run: title from the failed step, steps to reproduce up to it (with preconditions), expected and actual result, build, environment, the case's priority and requirements, and a link to the case in that run.

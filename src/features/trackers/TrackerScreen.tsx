@@ -12,6 +12,7 @@ import {
   CalendarDays,
   CalendarRange,
   ChevronDown,
+  ClipboardCheck,
   Columns3,
   Palette,
   Download,
@@ -56,6 +57,8 @@ import { type BulkPlan, bulkColumns, bulkUndo } from './trackerBulk'
 import TrackerBulkSet from './TrackerBulkSet'
 import TrackerBoard from './TrackerBoard'
 import TrackerCalendar from './TrackerCalendar'
+import TrackerQaTest from './TrackerQaTest'
+import { QA_TEMPLATE_ID } from './qaTickets'
 import TrackerHighlightRules from './TrackerHighlightRules'
 import TrackerRemindersDialog from './TrackerRemindersDialog'
 import TrackerAutomationsDialog from './TrackerAutomationsDialog'
@@ -215,26 +218,30 @@ export default function TrackerScreen(props: Props) {
       return false
     }
   })
-  // Grid, Board, Calendar or Timeline, remembered per tracker on this device.
-  type Layout = 'grid' | 'board' | 'calendar' | 'timeline'
+  // Grid, Board, Calendar, Timeline or (QA ticket queues) Test, remembered per tracker on this device.
+  type Layout = 'grid' | 'board' | 'calendar' | 'timeline' | 'test'
   const [layout, setLayoutState] = useState<Layout>('grid')
   const layoutKey = `ba.tracker.layout.${props.trackerId}`
   // A tracker made from the Project timeline template opens on the timeline until someone picks the grid.
   const timelineFirst = tracker?.template === 'project-timeline'
+  // A QA ticket queue opens on its Test view.
+  const qaQueue = tracker?.template === QA_TEMPLATE_ID
   useEffect(() => {
     try {
       const chosen = localStorage.getItem(layoutKey)
       setLayoutState(
         chosen === 'board' || chosen === 'calendar'
           ? chosen
-          : chosen === 'timeline' || (!chosen && timelineFirst)
-            ? 'timeline'
-            : 'grid',
+          : qaQueue && (chosen === 'test' || !chosen)
+            ? 'test'
+            : chosen === 'timeline' || (!chosen && timelineFirst)
+              ? 'timeline'
+              : 'grid',
       )
     } catch {
-      setLayoutState(timelineFirst ? 'timeline' : 'grid')
+      setLayoutState(qaQueue ? 'test' : timelineFirst ? 'timeline' : 'grid')
     }
-  }, [layoutKey, timelineFirst])
+  }, [layoutKey, timelineFirst, qaQueue])
   const setLayout = (next: Layout) => {
     setLayoutState(next)
     try {
@@ -2547,6 +2554,16 @@ export default function TrackerScreen(props: Props) {
           >
             <CalendarRange size={14} aria-hidden="true" /> Timeline
           </button>
+          {qaQueue && (
+            <button
+              type="button"
+              className={layout === 'test' ? 'on' : ''}
+              aria-pressed={layout === 'test'}
+              onClick={() => setLayout('test')}
+            >
+              <ClipboardCheck size={14} aria-hidden="true" /> Test
+            </button>
+          )}
         </div>
         <button
           type="button"
@@ -2766,6 +2783,22 @@ export default function TrackerScreen(props: Props) {
             canDrag={row => canEditDates(row)}
             tones={tones}
             onDates={editCells}
+          />
+        </section>
+      )}
+      {layout === 'test' && qaQueue && (
+        <section aria-label={`${tracker.name} test`}>
+          <TrackerQaTest
+            trackerId={tracker.id}
+            columns={columns}
+            rows={visible}
+            canEdit={canEdit}
+            today={props.today}
+            me={people.find(person => person.id === props.currentUserId)}
+            onEditCells={editCells}
+            onAddTicket={cells => addRow(cells)}
+            onOpenRow={row => setDrawerId(row.id)}
+            onOpenTask={props.onOpenTask}
           />
         </section>
       )}
