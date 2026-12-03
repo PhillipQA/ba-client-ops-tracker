@@ -46,6 +46,7 @@ import { RequirementTestCases, TestCaseEditor, TestCaseImport, TestCasesTab, use
 import { CaseRunHistory, TestRunsTab, useRtmTestRuns, useRtmVerdicts, verdictSummary } from './TestRuns'
 import { DefectEditor, DefectsTab, RequirementDefects, useRtmDefects, type DefectEditorState } from './Defects'
 import { isOpenDefect } from './defects'
+import { ReleaseReadinessTab } from './ReleaseReadiness'
 import { testCaseCoverage } from './testCases'
 import ClientSelect from '../../shared/ui/SearchSelect'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
@@ -723,7 +724,9 @@ export default function RequirementsTraceability({
     [owner, setOwner] = useState(''),
     [approval, setApproval] = useState(''),
     [attention, setAttention] = useState(false)
-  const [tab, setTab] = useState<'matrix' | 'tests' | 'runs' | 'defects' | 'coverage' | 'impact' | 'history'>('matrix'),
+  const [tab, setTab] = useState<
+      'matrix' | 'tests' | 'runs' | 'defects' | 'release' | 'coverage' | 'impact' | 'history'
+    >('matrix'),
     [rowQuery, setRowQuery] = useState(''),
     [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [historyLimit, setHistoryLimit] = useState(100)
@@ -1147,7 +1150,7 @@ export default function RequirementsTraceability({
             ))}
           </div>
           <nav className="rtm-tabs" aria-label="RTM views">
-            {(['matrix', 'tests', 'runs', 'defects', 'coverage', 'impact', 'history'] as const).map(t => (
+            {(['matrix', 'tests', 'runs', 'defects', 'release', 'coverage', 'impact', 'history'] as const).map(t => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
                 {
                   {
@@ -1155,6 +1158,7 @@ export default function RequirementsTraceability({
                     tests: 'Test cases',
                     runs: 'Test runs',
                     defects: 'Defects',
+                    release: 'Release readiness',
                     coverage: 'Coverage',
                     impact: 'Change impact',
                     history: 'Activity history',
@@ -1399,6 +1403,20 @@ export default function RequirementsTraceability({
               onOpen={setCaseEditor}
               onImport={() => setCaseImport(true)}
               latest={runs.ready ? runs.latest : undefined}
+            />
+          )}
+          {tab === 'release' && (
+            <ReleaseReadinessTab
+              key={matrix.id}
+              matrix={matrix}
+              tests={tests}
+              runs={runs}
+              defects={defects.error ? undefined : defects}
+              writable={writable}
+              onNotice={message => {
+                setNotice(message)
+                setError('')
+              }}
             />
           )}
           {tab === 'defects' && (
