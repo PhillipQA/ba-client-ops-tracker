@@ -59,7 +59,7 @@ test('draft checks with Jarvis, keep two, and pass the ticket with them', async 
   await expect(ticket.getByLabel('Check 1', { exact: true })).toHaveValue('Refund one item of a senior-discount sale')
   await expect(ticket.getByLabel('Check 2', { exact: true })).toHaveValue('Refund one item of a PWD-discount sale')
   await expect(ticket.getByLabel('Check 3', { exact: true })).toHaveCount(0)
-  await expect(ticket.getByLabel('Checklist', { exact: true })).toHaveValue('jarvis')
+  await expect(ticket.getByRole('combobox', { name: 'Checklist' })).toHaveValue('jarvis')
 
   await ticket.getByRole('button', { name: 'Pass all' }).click()
   await expect(ticket.getByLabel('Comment for the ticket')).toHaveValue(/^Tested on build 4\.2\.0 \(UAT\): passed\./)
