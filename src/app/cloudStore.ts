@@ -4,8 +4,10 @@ import {
   diffWorkspace,
   hasChanges,
   isWorkspaceChanges,
+  type WorkspaceChanges,
   workspaceVersions,
 } from '../shared/workspaceChanges'
+import { browserChanges, withServerFields } from '../shared/workspaceOwnership'
 import { type ClashChoice, chooseForClash, clashSides } from './conflictChoice'
 import { mergeWorkspace } from './workspaceMerge'
 export type CloudStorageStatus = 'checking' | 'local' | 'saving' | 'synced' | 'error'
@@ -55,6 +57,43 @@ let changeSaves = true
 let deltaLoads = true
 /** A save stopped by a clash the person can settle record by record (see resolveSaveClash). */
 let pendingClash: { parent: unknown; data: unknown; theirs: unknown; clash: string } | undefined
+
+type SaveResult = { configured: boolean; updatedAt?: string }
+/**
+ * Quick edits are saved together (scheduleCloudStoreSave): a save goes out SAVE_DELAY_MS after the last edit, and at
+ * most SAVE_MAX_WAIT_MS after the first, so steady typing still saves. Fewer saves means fewer chances for two of them
+ * to overlap, and less work for the database when many people edit.
+ */
+export const SAVE_DELAY_MS = 1000
+export const SAVE_MAX_WAIT_MS = 5000
+/** The edits waiting to go out together: the latest copy (it holds the earlier edits too) and what it was built on. */
+let waiting:
+  | {
+      data: unknown
+      base: () => unknown
+      session: number
+      since: number
+      timer: ReturnType<typeof setTimeout> | undefined
+      waiters: { resolve: (result: SaveResult) => void; reject: (error: unknown) => void }[]
+      keepalive: boolean
+    }
+  | undefined
+/** A keepalive request's body may be at most 64 KB; larger saves go out as ordinary requests. */
+const KEEPALIVE_LIMIT = 60_000
+/**
+ * The latest save handed to the queue, until it is done. A copy made meanwhile is built on it: the app already shows
+ * its edits. So the next save is merged from its copy once it is saved (or from what it was built on, if it failed),
+ * and two quick changes to the same field are not mistaken for a clash with this browser's own earlier save.
+ */
+type QueuedSave = { snapshot: unknown; base: () => unknown; saved: boolean }
+let lastQueued: QueuedSave | undefined
+
+/** What a copy made now is built on, worked out when its save starts (see lastQueued). */
+function currentBase(): () => unknown {
+  const before = lastQueued
+  const known = localBase
+  return () => (before ? (before.saved ? before.snapshot : before.base()) : known)
+}
 /**
  * Fired when a save merged changes saved elsewhere: the app takes them into what it shows. When it cannot (the person
  * changed the same field meanwhile), it cancels the event and names the field in `clash`.
@@ -66,6 +105,7 @@ export function pendingCloudEdits<T>(): T | undefined {
 }
 
 export function resetCloudSession() {
+  dropWaitingSave(new Error('The workspace session changed. This save was cancelled.'))
   session += 1
   generation += 1
   baseVersion = undefined
@@ -78,6 +118,7 @@ export function resetCloudSession() {
   changeSaves = true
   deltaLoads = true
   pendingClash = undefined
+  lastQueued = undefined
   saveQueue = Promise.resolve()
 }
 
@@ -109,8 +150,13 @@ async function fetchWorkspace(signal?: AbortSignal): Promise<{ response: Respons
 export async function loadCloudStore<T>(
   options: { recover?: boolean; onlyIfChanged?: boolean; signal?: AbortSignal } = {},
 ): Promise<CloudLoadResult<T>> {
-  if (options.recover) await saveQueue.catch(() => undefined)
-  else {
+  if (options.recover) {
+    // Reloading after a conflict: the edits still waiting are in the downloaded copy (pendingCloudEdits), not saved.
+    dropWaitingSave(saveError || new Error('The latest workspace was reloaded. Reapply your edits.'))
+    await saveQueue.catch(() => undefined)
+  } else {
+    // A refresh would replace what is on screen: edits still waiting are saved first.
+    flushCloudSaves()
     await saveQueue
     if (saveError) throw saveError
   }
@@ -144,6 +190,7 @@ export async function loadCloudStore<T>(
   pendingSnapshot = undefined
   serverData = body.data ?? null
   localBase = serverData
+  lastQueued = undefined
   saveQueue = Promise.resolve()
   setBusinessTimeZone(body.timeZone)
   return {
@@ -169,7 +216,7 @@ const MERGE_TRIES = 3
  * since (another person, another tab, a capture), the snapshot's own changes are merged onto the server's latest
  * (see workspaceMerge). Only a real clash is refused, as before.
  */
-async function saveCloudStoreNow<T>(data: T, activeSession: number, parent: unknown) {
+async function saveCloudStoreNow<T>(data: T, activeSession: number, parent: unknown, keepalive = false) {
   if (activeSession !== session) throw new Error('The workspace session changed. This save was cancelled.')
   if (conflict) throw saveError || new Error('Reload the latest workspace before saving.')
   if (!baseVersion) throw new Error('Load the cloud workspace before saving.')
@@ -187,23 +234,25 @@ async function saveCloudStoreNow<T>(data: T, activeSession: number, parent: unkn
       // Nothing came from elsewhere (an earlier save of this browser was simply ahead): the snapshot as it is.
       payload = JSON.stringify(merged.data) === JSON.stringify(data) ? data : merged.data
     }
+    // The server's own fields (notifications, work history, job roles, fields this app does not hold…) go as the
+    // server has them: they are never this browser's edit, so they are never sent and never stop a save.
+    payload = withServerFields(payload, serverData)
     // Only what changed since the server copy goes over the wire; the server lays it on the workspace and saves the
     // changed records. Without a server copy to compare with, or with a server that has no such route, the whole copy.
-    const changes = changeSaves && serverData ? diffWorkspace(serverData, payload) : null
-    const response = await fetch(changes ? '/api/store/changes' : '/api/store', {
-      method: changes ? 'PATCH' : 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(changes ? { changes, baseVersion } : { data: payload, baseVersion }),
-    })
-    const body = await response.json().catch(() => ({}))
+    const changes = changeSaves && serverData ? browserChanges(diffWorkspace(serverData, payload)) : null
+    // Nothing of this browser's to save (an edit undone before it went out, say): no request. It is handled as a save
+    // that changed nothing, so anything that came from elsewhere is still shown.
+    const { ok, status, body } =
+      changes && !hasChanges(changes)
+        ? { ok: true, status: 200, body: { configured: true, version: baseVersion } as any }
+        : await send(changes, payload, keepalive)
     if (activeSession !== session) throw new Error('The workspace session changed during saving.')
-    if (changes && (response.status === 404 || response.status === 405)) {
+    if (changes && (status === 404 || status === 405)) {
       changeSaves = false
       attempt--
       continue
     }
-    if (response.ok) {
+    if (ok) {
       // Taken onto newer changes from elsewhere that this copy lacks: keep the old version, so a later whole-copy save
       // cannot overwrite them (it is refused and merged), and the next refresh brings them in.
       if (!body.behind) baseVersion = body.version
@@ -243,7 +292,7 @@ async function saveCloudStoreNow<T>(data: T, activeSession: number, parent: unkn
       return { configured: true as const, updatedAt: body.updatedAt as string | undefined }
     }
     // Saved elsewhere since: fetch the latest and merge onto it, a few times at most.
-    if (response.status === 409 && body.refreshRequired && attempt < MERGE_TRIES && parent !== undefined) {
+    if (status === 409 && body.refreshRequired && attempt < MERGE_TRIES && parent !== undefined) {
       const latest = await fetchLatest()
       if (activeSession !== session) throw new Error('The workspace session changed during saving.')
       serverData = latest.data
@@ -251,35 +300,148 @@ async function saveCloudStoreNow<T>(data: T, activeSession: number, parent: unkn
       continue
     }
     const error = new Error(body.error || 'Could not save to the cloud database.')
-    if (response.status === 409) {
+    if (status === 409) {
       conflict = true
     }
     throw error
   }
 }
 
+/** Sends one save: the change set, or the whole copy (no change set, or a server without the route). */
+async function send(changes: WorkspaceChanges | null, payload: unknown, keepalive: boolean) {
+  const text = JSON.stringify(changes ? { changes, baseVersion } : { data: payload, baseVersion })
+  const request = (outlivePage: boolean) =>
+    fetch(changes ? '/api/store/changes' : '/api/store', {
+      method: changes ? 'PATCH' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: text,
+      // Saved as the page is left: the request carries on after it closes.
+      ...(outlivePage ? { keepalive: true } : {}),
+    })
+  const outlivePage = keepalive && new TextEncoder().encode(text).length <= KEEPALIVE_LIMIT
+  let response: Response
+  try {
+    response = await request(outlivePage)
+  } catch (error) {
+    // The browser refused a keepalive request (too many at once): an ordinary one.
+    if (!outlivePage) throw error
+    response = await request(false)
+  }
+  return { ok: response.ok, status: response.status, body: await response.json().catch(() => ({})) }
+}
+
+/** Puts a snapshot in the save queue, after the saves already in it. `base`: what it was built on. */
+function enqueue(snapshot: unknown, base: () => unknown, activeSession: number, keepalive = false) {
+  const entry: QueuedSave = { snapshot, base, saved: false }
+  lastQueued = entry
+  saveQueue = saveQueue
+    .catch(() => undefined)
+    .then(() => saveCloudStoreNow(snapshot, activeSession, base(), keepalive))
+    .then(
+      result => {
+        entry.saved = true
+        if (lastQueued === entry) lastQueued = undefined
+        return result
+      },
+      error => {
+        if (lastQueued === entry) lastQueued = undefined
+        throw error
+      },
+    )
+    .catch(error => {
+      if (activeSession === session) {
+        saveError = error
+        if (conflict) {
+          // Saving has stopped: edits still waiting would only fail, or be saved after the person settles the conflict
+          // from a copy that lacks the outcome. They stay on screen and in the downloadable copy.
+          dropWaitingSave(error)
+          window.dispatchEvent(new CustomEvent('workspace-save-conflict', { detail: error.message }))
+        }
+      }
+      throw error
+    })
+  return saveQueue as Promise<SaveResult>
+}
+
+/** Saves this copy now, after the edits still waiting (so saves keep the order the edits were made in). */
 export function queueCloudStoreSave<T>(data: T) {
+  flushCloudSaves()
   generation += 1
   const activeSession = session
   // Capture the snapshot now; subsequent editor mutations must not alter queued writes.
   const snapshot = structuredClone(data)
   // What the app's data was built on when this was queued; saves queued before a merge reached the app still merge.
-  const parent = localBase
+  const base = currentBase()
   pendingSnapshot = snapshot
-  saveQueue = saveQueue
-    .catch(() => undefined)
-    .then(() => saveCloudStoreNow(snapshot, activeSession, parent))
-    .catch(error => {
-      if (activeSession === session) {
-        saveError = error
-        if (conflict) window.dispatchEvent(new CustomEvent('workspace-save-conflict', { detail: error.message }))
-      }
-      throw error
-    })
-  return saveQueue as Promise<{ configured: boolean; updatedAt?: string }>
+  return enqueue(snapshot, base, activeSession)
+}
+
+/**
+ * Saves this copy a moment from now, together with any other edits made meanwhile (see SAVE_DELAY_MS). The latest copy
+ * holds the earlier edits too, so it alone is sent. Resolves when it is saved, like queueCloudStoreSave.
+ */
+export function scheduleCloudStoreSave<T>(
+  data: T,
+  timing: { delay: number; maxWait: number } = { delay: SAVE_DELAY_MS, maxWait: SAVE_MAX_WAIT_MS },
+): Promise<SaveResult> {
+  // Saving has stopped: fail now, as before, so the Save conflict box keeps the latest copy.
+  if (conflict) return queueCloudStoreSave(data)
+  generation += 1
+  const now = Date.now()
+  const snapshot = structuredClone(data)
+  pendingSnapshot = snapshot
+  if (waiting && waiting.session !== session) dropWaitingSave(new Error('The workspace session changed.'))
+  const base = currentBase()
+  waiting ??= { data: snapshot, base, session, since: now, timer: undefined, waiters: [], keepalive: false }
+  const due = waiting
+  // Like a queued save: built on what the app had now.
+  due.data = snapshot
+  due.base = base
+  clearTimeout(due.timer)
+  due.timer = setTimeout(flushCloudSaves, Math.max(0, Math.min(timing.delay, due.since + timing.maxWait - now)))
+  return new Promise<SaveResult>((resolve, reject) => due.waiters.push({ resolve, reject }))
+}
+
+/** Sends the edits waiting to be saved together, now: before any other save or load, and as the page is left. */
+export function flushCloudSaves() {
+  const due = waiting
+  if (!due) return
+  waiting = undefined
+  clearTimeout(due.timer)
+  if (due.session !== session) {
+    for (const waiter of due.waiters)
+      waiter.reject(new Error('The workspace session changed. This save was cancelled.'))
+    return
+  }
+  enqueue(due.data, due.base, due.session, due.keepalive).then(
+    result => {
+      for (const waiter of due.waiters) waiter.resolve(result)
+    },
+    error => {
+      for (const waiter of due.waiters) waiter.reject(error)
+    },
+  )
+}
+
+/** The page is being hidden or left: the edits still waiting go out now, as a request that outlives the page. */
+export function saveBeforeLeaving() {
+  if (!waiting) return
+  waiting.keepalive = true
+  flushCloudSaves()
+}
+
+/** Forgets the edits waiting to be saved (signing out, reloading after a conflict); their saves fail with `error`. */
+function dropWaitingSave(error: unknown) {
+  const due = waiting
+  if (!due) return
+  waiting = undefined
+  clearTimeout(due.timer)
+  for (const waiter of due.waiters) waiter.reject(error)
 }
 
 export async function waitForCloudSaves() {
+  flushCloudSaves()
   await saveQueue
   if (saveError) throw saveError
 }

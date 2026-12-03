@@ -8,9 +8,12 @@
  * - Records added on either side are kept; a record deleted on one side and untouched on the other is deleted.
  * - Only the same field changed differently on both sides (or a record changed on one side and deleted on the other)
  *   is a real clash: then nothing is merged and the person chooses, as before.
+ * - The server's own fields (notifications and their bookmark, work history, access, job roles…, and fields this app
+ *   does not hold) always take the server's copy: they are never this browser's edit (see workspaceOwnership).
  *
- * Pure functions, shared by the save queue and the tests.
+ * Pure functions, shared by the save queue and the tests. `mine` is always this browser's side.
  */
+import { serverOwns } from '../shared/workspaceOwnership'
 
 export type MergeOutcome<T> = { ok: true; data: T } | { ok: false; clash: string }
 
@@ -87,10 +90,31 @@ function mergeList(base: { id: string }[], mine: { id: string }[], theirs: { id:
   return out
 }
 
+/** The workspace itself: the server's own fields take the server's copy; the others merge as above. */
+function mergeTop(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>) {
+  if (same(mine, theirs)) return mine
+  // Nothing changed here: the other side as it is (its own fields included).
+  if (same(mine, base)) return theirs
+  const out: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+    const value = serverOwns(key, mine)
+      ? theirs[key] !== undefined
+        ? theirs[key]
+        : mine[key]
+      : mergeValue(base[key], mine[key], theirs[key], key)
+    if (value !== undefined) out[key] = value
+  }
+  return out
+}
+
 /** Both sides' changes since `base`, or the first clash found. */
 export function mergeWorkspace<T>(base: T | null | undefined, mine: T, theirs: T | null | undefined): MergeOutcome<T> {
   try {
-    return { ok: true, data: mergeValue(base ?? {}, mine, theirs ?? {}, '') as T }
+    const before = base ?? {}
+    const other = theirs ?? {}
+    if (isPlain(mine) && isPlain(other))
+      return { ok: true, data: mergeTop(isPlain(before) ? before : {}, mine, other) as T }
+    return { ok: true, data: mergeValue(before, mine, other, '') as T }
   } catch (error) {
     if (error instanceof Clash) return { ok: false, clash: error.message || 'workspace' }
     throw error

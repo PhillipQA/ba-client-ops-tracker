@@ -22,6 +22,7 @@ import {
   isWorkspaceChanges,
   isWorkspaceVersions,
 } from '../../src/shared/workspaceChanges'
+import { browserChanges } from '../../src/shared/workspaceOwnership'
 import { WorkspaceRaceError } from '../services/workspace-guard'
 import {
   isBcryptHash,
@@ -291,7 +292,10 @@ export function registerStoreRoutes(app: Express) {
       res.status(503).json({ configured: false, error: 'Database is not configured.' })
       return
     }
-    const changes = mode === 'changes' && isWorkspaceChanges(req.body?.changes) ? req.body.changes : null
+    // A browser's change set, without the server's own fields and without top-level removals (see workspaceOwnership):
+    // older browsers still send both, and they must not fail a save that is otherwise fine.
+    const changes =
+      mode === 'changes' && isWorkspaceChanges(req.body?.changes) ? browserChanges(req.body.changes) : null
     let next = mode === 'full' ? req.body?.data : null
     if (mode === 'full' && (!next || typeof next !== 'object' || Array.isArray(next))) {
       res.status(400).json({ configured: true, error: 'A tracker data object is required.' })
