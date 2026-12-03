@@ -505,7 +505,7 @@ function RunDetail({
         </p>
       )}
       {!canRecord && writable && <p className="rtm-hint">This run is closed. Reopen it to record results.</p>}
-      <div className="rtm-case-filters">
+      <div className="rtm-toolbar">
         <label className="rtm-search">
           <Search size={16} />
           <input
@@ -515,18 +515,20 @@ function RunDetail({
             aria-label="Search this run"
           />
         </label>
-        <select value={result} onChange={e => setResult(e.target.value)} aria-label="Result">
-          <option value="">All results</option>
-          {CASE_RESULTS.map(item => (
-            <option key={item}>{item}</option>
-          ))}
-        </select>
-        {currentUserId && (
-          <label className="rtm-run-mine">
-            <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />
-            Assigned to me
-          </label>
-        )}
+        <div className="rtm-case-filters">
+          <select value={result} onChange={e => setResult(e.target.value)} aria-label="Result">
+            <option value="">All results</option>
+            {CASE_RESULTS.map(item => (
+              <option key={item}>{item}</option>
+            ))}
+          </select>
+          {currentUserId && (
+            <label className="rtm-run-mine">
+              <input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} />
+              Assigned to me
+            </label>
+          )}
+        </div>
       </div>
       <div className="rtm-matrix-scroll">
         <table className="rtm-case-table">
@@ -1059,7 +1061,8 @@ function RunEditor({
     setBusy(true)
     try {
       const saved = value ? await runs.update(value, clean) : await runs.create(clean, retestOf)
-      onSaved(saved, value ? `${saved.name} saved.` : `${saved.name} created with ${saved.caseIds.length} cases.`)
+      const count = `${saved.caseIds.length} case${saved.caseIds.length === 1 ? '' : 's'}`
+      onSaved(saved, value ? `${saved.name} saved.` : `${saved.name} created with ${count}.`)
       onClose()
     } catch (e) {
       setError((e as Error).message)

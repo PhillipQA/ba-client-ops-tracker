@@ -1601,3 +1601,24 @@
     flex-wrap: wrap;
   }
 }
+.rtm-dialog .rtm-run-choices label {
+  flex: 1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 400;
+}
+.rtm-dialog .rtm-run-choices label > span:not(.rtm-case-code) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rtm-dialog .rtm-run-choices select {
+  flex: 0 0 190px;
+  width: 190px;
+  min-height: 32px;
+}
+.rtm-dialog .rtm-run-assign select {
+  min-width: 220px;
+}
