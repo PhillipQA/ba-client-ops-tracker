@@ -5,6 +5,7 @@ import { TestCaseError, type RtmTestCase } from '../../src/features/requirements
 import {
   cleanResult,
   cleanRun,
+  isRecorded,
   latestResults,
   matrixVerdicts,
   RUN_LIMITS,
@@ -25,6 +26,7 @@ import {
   TASK_EVIDENCE_MIME_TYPES,
 } from '../tasks/evidence-files'
 import { rtmRouteKit, type RtmRouteDeps, type RtmUser } from './rtm-routes'
+import { settleDefects } from './rtm-defects'
 
 /**
  * RTM test runs (Requirements & Traceability › Test runs): runs of an RTM's test cases against a build, one result per
@@ -429,7 +431,20 @@ export function registerRtmTestRunRoutes(app: Express, deps: Deps) {
         await writeResult(user, result, Boolean(current))
         return result
       })
-      res.json({ result: saved })
+      // The retest loop: defects waiting for a retest of this case close or reopen.
+      const defects = isRecorded(saved.status)
+        ? await settleDefects({
+            db,
+            tenantId: user.organizationId,
+            matrixId: run.matrixId,
+            caseId: testCase.id,
+            status: saved.status,
+            latest: latestResults(await linesOf(user, { matrixId: run.matrixId })),
+            byName: name(user),
+            at: saved.executedAt,
+          })
+        : []
+      res.json({ result: saved, defects })
     }),
   )
   /** A screenshot or file for a case's result, kept in Drive under the RTM's Client / Project / test evidence folder. */
