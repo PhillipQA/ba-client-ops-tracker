@@ -5,6 +5,8 @@ import { registerFsdRoutes } from './documents/fsd-documents'
 import { registerTestCaseRoutes } from './documents/testcase-documents'
 import { registerRtmAiRoutes } from './documents/rtm-ai'
 import { registerRtmTestCaseRoutes } from './requirements/rtm-test-cases'
+import { registerRtmTestCaseAiRoutes } from './requirements/rtm-test-case-ai'
+import { runTenantAi } from './ai/tenant-ai'
 import { registerRtmTestRunRoutes } from './requirements/rtm-test-runs'
 import { registerRtmDefectRoutes } from './requirements/rtm-defects'
 import { registerSignoffRoutes } from './documents/signoff-documents'
@@ -16,7 +18,7 @@ import { registerStaticSite } from './platform/static-site'
 import { registerTaskViewRoutes } from './workspace/task-view-routes'
 import { requirePlatformAdmin } from './platform/platform-auth'
 import { registerPlatformSettings } from './platform/platform-settings'
-import { registerIntegrationRoutes } from './integrations/tenant-integrations'
+import { aiProviderName, normalizeAiConfig, registerIntegrationRoutes } from './integrations/tenant-integrations'
 import { registerAiAgentRoutes } from './ai/ai-agent-manager'
 import { createServer as createViteServer } from 'vite'
 import { dateKeyInTimeZone } from './services/follow-up-rollover'
@@ -183,6 +185,19 @@ registerFsdRoutes(app, {
 registerTestCaseRoutes(app, { requireAuth, requireTenant: requireTenantWorkspace, aiAgents })
 registerRtmAiRoutes(app, { requireAuth, requireTenant: requireTenantWorkspace, aiAgents, load: loadTenantState })
 registerRtmTestCaseRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
+registerRtmTestCaseAiRoutes(app, {
+  db,
+  requireAuth,
+  requireTenant: requireTenantWorkspace,
+  load: loadTenantState,
+  aiAgents,
+  runAi: runTenantAi,
+  describe: config => ({
+    provider: normalizeAiConfig(config).provider,
+    name: aiProviderName(config) || 'AI',
+    model: normalizeAiConfig(config).model,
+  }),
+})
 // Evidence files of test runs go to the account's Drive (set up further down; looked up per request).
 registerRtmTestRunRoutes(app, {
   db,
