@@ -1,5 +1,5 @@
-// Work Hub › DocHub dialogs: upload a document to DocHub, and track a document already in DocHub. Both link the
-// document to a task or subtask (an existing one, or one made here). Time is logged from the task window, not here.
+// Work Hub › DocHub: the Upload to DocHub dialog. It links the document to a task or subtask (an existing one, or one
+// made here). Time is logged from the task window, not here.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, Loader2, Plus, Upload, X } from 'lucide-react'
 import type { Client, Project, WorkItem } from '../../shared/types'
@@ -31,16 +31,7 @@ import {
 import { emptyLink, linkProblem, linkRequest, linkTaskChoices, parentTaskChoices, type DocHubLink } from './docHubLinks'
 
 export type HubScope = { items: WorkItem[]; clients: Client[]; projects: Project[] }
-/** A document found in the account's DocHub that this tracker does not track yet. */
-export type UntrackedDocument = {
-  documentId: string
-  title: string
-  ownerName?: string
-  createdAt?: string
-  documentUrl?: string
-}
 const updated = () => window.dispatchEvent(new Event('dochub-updated'))
-const day = (value?: string) => (value ? niceDate(value.slice(0, 10)) : '')
 
 /** A modal on the top layer that closes with Escape or a click outside it. */
 function HubDialog({
@@ -290,7 +281,7 @@ export function DocHubUploadDialog({
     setLinkState(next)
   }
   const today = businessDateKey()
-  const dates = newWorkDates(today, 'upload')
+  const dates = newWorkDates(today)
   const choices = uploadFollowUpChoices(today)
   const chosen = choices.find(choice => choice.id === followUp) || choices[0]
   const pick = async (picked?: File) => {
@@ -553,135 +544,6 @@ export function DocHubUploadDialog({
       <p className="dochub-hub-note">
         Next, DocHub opens to place the signature fields; you send it there. Log time from the task window, like any
         task.
-      </p>
-    </HubDialog>
-  )
-}
-
-type Preview = UntrackedDocument & { status: string; signers: { name: string; signed: boolean }[] }
-
-/** Track a document already in DocHub: link it to work and it joins the DocHub list. Nothing changes in DocHub. */
-export function DocHubTrackDialog({
-  entry,
-  scope,
-  canCreateTasks,
-  onClose,
-  onTracked,
-  onTaskCreated,
-}: {
-  entry: UntrackedDocument
-  scope: HubScope
-  canCreateTasks: boolean
-  onClose: () => void
-  onTracked: (message: string) => void
-  onTaskCreated: () => Promise<void>
-}) {
-  const [preview, setPreview] = useState<Preview | null>(null),
-    [previewError, setPreviewError] = useState(''),
-    [kind, setKind] = useState<DocHubKind>(() => guessDocHubKind(entry.title)),
-    [link, setLinkState] = useState<DocHubLink>(emptyLink),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
-  const ids = useRef({ track: crypto.randomUUID(), task: crypto.randomUUID() })
-  const setLink = (next: DocHubLink) => {
-    ids.current.task = crypto.randomUUID()
-    setError('')
-    setLinkState(next)
-  }
-  useEffect(() => {
-    const controller = new AbortController()
-    dochubRequest(`/api/dochub/untracked/${encodeURIComponent(entry.documentId)}`, 'GET', undefined, controller.signal)
-      .then(result => setPreview(result.document))
-      .catch(e => {
-        if (!controller.signal.aborted) setPreviewError((e as Error).message)
-      })
-    return () => controller.abort()
-  }, [entry.documentId])
-  const submit = async () => {
-    if (busy) return
-    const problem = linkProblem(link)
-    if (problem) return setError(problem)
-    setBusy(true)
-    setError('')
-    try {
-      const clientId = clientOfProject(scope.projects, link.projectId)
-      const result = await dochubRequest('/api/dochub/track', 'POST', {
-        id: ids.current.track,
-        documentId: entry.documentId,
-        kind,
-        title: entry.title,
-        followUpDays: 3,
-        ...linkRequest(link, ids.current.task, clientId),
-      })
-      updated()
-      if (link.mode !== 'existing') await onTaskCreated().catch(() => undefined)
-      onTracked(`Now tracking “${result.document?.title || entry.title}”.`)
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const shown = preview || entry
-  const signed = preview?.signers.filter(signer => signer.signed).length || 0
-  return (
-    <HubDialog
-      title="Track this document"
-      onClose={onClose}
-      footer={
-        <>
-          {error && (
-            <p className="dochub-hub-error" role="alert">
-              {error}
-            </p>
-          )}
-          <button type="button" className="secondary" onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button type="button" className="primary" onClick={() => void submit()} disabled={busy}>
-            {busy && <Loader2 size={15} className="dochub-spin" />} {busy ? 'Tracking…' : 'Track'}
-          </button>
-        </>
-      }
-    >
-      <div className="dochub-hub-summary">
-        <strong>{shown.title}</strong>
-        <small>
-          {[
-            shown.ownerName ? `In DocHub by ${shown.ownerName}` : 'In the company DocHub',
-            shown.createdAt ? `on ${day(shown.createdAt)}` : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          {preview &&
-            ` · ${docHubLabels[preview.status] || preview.status}${preview.signers.length ? ` · ${signed} of ${preview.signers.length} signed` : ''}`}
-        </small>
-        {preview?.signers.length ? (
-          <small>Signers: {preview.signers.map(signer => signer.name).join(', ')}</small>
-        ) : null}
-        {!preview && !previewError && <small>Checking DocHub…</small>}
-        {previewError && <small className="dochub-hub-error">{previewError}</small>}
-        {entry.documentUrl && (
-          <a href={entry.documentUrl} target="_blank" rel="noopener noreferrer">
-            <ExternalLink size={13} /> Open in DocHub
-          </a>
-        )}
-      </div>
-      <LinkFields
-        scope={scope}
-        link={link}
-        onChange={setLink}
-        canCreateTasks={canCreateTasks}
-        documentTitle={entry.title}
-        newNote={`A ${link.mode === 'subtask' ? 'subtask' : 'task'} made here starts today and is followed up 3 days after the document is sent, as usual.`}
-      />
-      <fieldset className="dochub-hub-section">
-        <legend>Type</legend>
-        <KindPicker value={kind} onChange={setKind} />
-      </fieldset>
-      <p className="dochub-hub-note">
-        It joins the DocHub list and updates like the others; nothing is changed in DocHub. Log time from the task
-        window.
       </p>
     </HubDialog>
   )

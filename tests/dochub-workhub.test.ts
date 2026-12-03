@@ -20,12 +20,10 @@ import {
 } from '../src/features/work-hub/docHubLinks'
 
 test('work made from an upload starts today and is followed up the next working day', () => {
-  assert.deepEqual(newWorkDates('2026-12-03', 'upload'), { startDate: '2026-12-03', followUpDate: '2026-12-04' })
+  assert.deepEqual(newWorkDates('2026-12-03'), { startDate: '2026-12-03', followUpDate: '2026-12-04' })
   // Friday, Saturday and Sunday are followed up on Monday.
-  assert.equal(newWorkDates('2026-12-04', 'upload').followUpDate, '2026-12-07')
-  assert.equal(newWorkDates('2026-12-05', 'upload').followUpDate, '2026-12-07')
-  // Work made while tracking a document has no follow-up of its own: the document's usual 3 days fill it.
-  assert.deepEqual(newWorkDates('2026-12-03', 'track'), { startDate: '2026-12-03', followUpDate: '' })
+  assert.equal(newWorkDates('2026-12-04').followUpDate, '2026-12-07')
+  assert.equal(newWorkDates('2026-12-05').followUpDate, '2026-12-07')
 })
 
 test('upload follow-up choices: the next working day first, then in 3 days', () => {

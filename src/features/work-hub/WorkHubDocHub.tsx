@@ -1,5 +1,5 @@
-// Work Hub › DocHub: every DocHub document the person can see (Active and Archive), uploading a new one, and the
-// documents in the company DocHub account that are not tracked here yet, which anyone can start tracking.
+// Work Hub › DocHub: the DocHub documents added in this app that the person can see (Active and Archive), and
+// uploading a new one.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, ChevronLeft, ChevronRight, ExternalLink, FolderOpen, RefreshCw, Upload } from 'lucide-react'
 import type { Client, Project, UserAccount, WorkItem } from '../../shared/types'
@@ -9,7 +9,7 @@ import { useVisiblePolling } from '../../app/useVisiblePolling'
 import { DocHubDetails } from '../documents/DocHubPanel'
 import { docHubLabels, dochubRequest, isArchivedDocHubStatus, type DocHubDocument } from '../documents/dochub'
 import { docHubKindLabel, filterHubDocs, isDocHubKind, signerCount } from '../documents/docHubWork'
-import { DocHubTrackDialog, DocHubUploadDialog, type UntrackedDocument } from './DocHubDialogs'
+import { DocHubUploadDialog } from './DocHubDialogs'
 import './workHubDocHub.css'
 
 const PAGE_SIZE = 10
@@ -51,10 +51,6 @@ export default function WorkHubDocHub({
     [selected, setSelected] = useState<DocHubDocument | null>(null),
     [busy, setBusy] = useState(''),
     [uploading, setUploading] = useState(false)
-  const [untracked, setUntracked] = useState<UntrackedDocument[]>([]),
-    [untrackedError, setUntrackedError] = useState(''),
-    [checking, setChecking] = useState(false),
-    [tracking, setTracking] = useState<UntrackedDocument | null>(null)
   const revision = useRef<string | undefined>(undefined)
   const enabled = Boolean(status?.enabled)
   const scope = useMemo(() => ({ items: tasks, clients, projects }), [tasks, clients, projects])
@@ -75,28 +71,12 @@ export default function WorkHubDocHub({
       if (!signal?.aborted) setLoaded(true)
     }
   }
-  const loadUntracked = async (fresh = false, signal?: AbortSignal) => {
-    setChecking(true)
-    try {
-      const result = await dochubRequest(`/api/dochub/untracked${fresh ? '?fresh=1' : ''}`, 'GET', undefined, signal)
-      if (signal?.aborted) return
-      setUntracked(result.documents || [])
-      setUntrackedError('')
-    } catch (e) {
-      if (!signal?.aborted) setUntrackedError((e as Error).message)
-    } finally {
-      if (!signal?.aborted) setChecking(false)
-    }
-  }
   useEffect(() => {
     const controller = new AbortController()
     dochubRequest('/api/dochub/status', 'GET', undefined, controller.signal)
       .then(result => {
         setStatus(result)
-        if (result.enabled) {
-          void load(controller.signal)
-          void loadUntracked(false, controller.signal)
-        }
+        if (result.enabled) void load(controller.signal)
       })
       .catch(e => {
         if (!controller.signal.aborted) setStatusError((e as Error).message)
@@ -121,7 +101,6 @@ export default function WorkHubDocHub({
     clients.find(client => client.id === doc.clientId)?.name,
     projects.find(project => project.id === doc.projectId)?.name,
     tasks.find(task => task.id === doc.taskId)?.title,
-    doc.docHubOwner,
   ]
   const filter = { search, mineOnly, clientId, userId: currentUser.id, isArchived: isArchivedDocHubStatus, names }
   const activeCount = filterHubDocs(docs, { ...filter, view: 'active', search: '' }).length,
@@ -150,7 +129,6 @@ export default function WorkHubDocHub({
     setSelected(null)
     setNotice(message)
     void load()
-    void loadUntracked()
   }
 
   if (statusError)
@@ -213,7 +191,7 @@ export default function WorkHubDocHub({
             }}
           >
             <option value="all">Everyone I can see</option>
-            <option value="mine">Sent or tracked by me</option>
+            <option value="mine">Sent by me</option>
           </select>
         </label>
         <div className="dochub-hub-client">
@@ -251,7 +229,7 @@ export default function WorkHubDocHub({
             ? 'No document matches these filters.'
             : view === 'archive'
               ? 'Archive is empty. Signed, voided and finished documents move here by themselves.'
-              : 'No active documents. Uploaded and tracked documents appear here while they are out for signature.'}
+              : 'No active documents. Documents uploaded here or from Document Creation appear while they are out for signature.'}
         </div>
       ) : (
         <div
@@ -315,11 +293,8 @@ export default function WorkHubDocHub({
                   {count.total ? `${count.signed} of ${count.total} signed` : '—'}
                 </div>
                 <div role="cell" data-label="Sent" className="dochub-hub-sent">
-                  <span>{doc.docHubOwner || doc.createdByName || '—'}</span>
-                  <small>
-                    {day(doc.createdAt)}
-                    {doc.tracked ? ' · tracked from DocHub' : ''}
-                  </small>
+                  <span>{doc.createdByName || '—'}</span>
+                  <small>{day(doc.createdAt)}</small>
                 </div>
                 <div role="cell" data-label="Follow-up" className="dochub-hub-followup-cell">
                   <span>{doc.followUpDate ? niceDate(doc.followUpDate) : '—'}</span>
@@ -371,54 +346,6 @@ export default function WorkHubDocHub({
           </div>
         </div>
       )}
-      <section className="dochub-hub-untracked" aria-label="Found in DocHub, not tracked yet">
-        <div className="dochub-hub-untracked-head">
-          <div>
-            <h3>
-              Found in DocHub, not tracked yet <span>{untracked.length}</span>
-            </h3>
-            <p>Documents in the company DocHub account made or sent outside this app.</p>
-          </div>
-          <button
-            type="button"
-            className="secondary compact"
-            disabled={checking}
-            onClick={() => void loadUntracked(true)}
-          >
-            <RefreshCw size={14} className={checking ? 'dochub-spin' : ''} /> {checking ? 'Checking…' : 'Check DocHub'}
-          </button>
-        </div>
-        {untrackedError && (
-          <p className="dochub-hub-error" role="alert">
-            {untrackedError}
-          </p>
-        )}
-        {!untrackedError && !untracked.length && !checking && (
-          <p className="dochub-hub-muted">Every document in the company DocHub account is tracked here.</p>
-        )}
-        <ul>
-          {untracked.map(entry => (
-            <li key={entry.documentId}>
-              <div>
-                <strong>{entry.title}</strong>
-                <small>
-                  {[entry.ownerName, day(entry.createdAt)].filter(value => value && value !== '—').join(' · ')}
-                </small>
-              </div>
-              {entry.documentUrl && (
-                <a className="secondary compact" href={entry.documentUrl} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink size={13} /> Open
-                </a>
-              )}
-              {canUpload && (
-                <button type="button" className="secondary compact" onClick={() => setTracking(entry)}>
-                  Track
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
       {selected && (
         <DocHubDetails
           key={selected.id}
@@ -436,23 +363,6 @@ export default function WorkHubDocHub({
           onClose={() => {
             setUploading(false)
             void load()
-            void loadUntracked()
-          }}
-          onTaskCreated={onTaskCreated}
-        />
-      )}
-      {tracking && (
-        <DocHubTrackDialog
-          entry={tracking}
-          scope={scope}
-          canCreateTasks={canCreateTasks}
-          onClose={() => setTracking(null)}
-          onTracked={message => {
-            setTracking(null)
-            setNotice(message)
-            setView('active')
-            void load()
-            void loadUntracked()
           }}
           onTaskCreated={onTaskCreated}
         />

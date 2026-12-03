@@ -11,6 +11,12 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Work Hub › DocHub: only documents added in this app
+- **No database update.**
+- **Removed "Found in DocHub, not tracked yet" and Track.** The DocHub tab now lists only the documents added through this app (Upload to DocHub here, or Document Creation), in Active and Archive. The section could not load anyway: DocHub refused the app's request for the account's document list (*DocHub returned HTTP 400*).
+- Removed with it: `GET /api/dochub/untracked`, `GET /api/dochub/untracked/:documentId` and `POST /api/dochub/track`. No document had been tracked through them, since the list never loaded.
+- The **Show** filter is now *Everyone I can see / Sent by me*. Upload to DocHub, the **Other** type, and new tasks or subtasks made while uploading (start today, follow-up the next working day) are unchanged.
+
 ### Work Hub › DocHub: every DocHub document in one place, upload, and track documents sent outside the app
 - **No database update.**
 - **New DocHub tab in Work Hub** (for everyone who can see DocHub documents): the documents sent for signature, in **Active** and **Archive** (signed, voided and finished ones move there by themselves).
