@@ -4,7 +4,7 @@
  */
 import { assertRtmMutation, reconcileRtm, type RtmMatrix } from '../../features/requirements/rtm'
 import { assertLifecycleMutation, stableRecord } from '../../features/tasks/lifecycle'
-import { queueCloudStoreSave, waitForCloudSaves, loadCloudStore } from '../cloudStore'
+import { queueCloudStoreSave, scheduleCloudStoreSave, waitForCloudSaves, loadCloudStore } from '../cloudStore'
 import type { TaskEvidenceMutationResult } from '../../features/tasks/taskEvidence'
 import { loadNotifications } from '../../features/notifications/notifications'
 import type { TaskCommentMutationResult } from '../../features/tasks/taskComments'
@@ -112,7 +112,8 @@ export function useWorkspaceSave(ui: UiState) {
     if (cloudStatus === 'local') return
     setCloudStatus('saving')
     setCloudMessage('Saving to database…')
-    void queueCloudStoreSave(normalized)
+    // Quick edits are saved together, a moment after the last one (see scheduleCloudStoreSave).
+    void scheduleCloudStoreSave(normalized)
       .then(result => {
         if (!result.configured) {
           setCloudStatus('local')
