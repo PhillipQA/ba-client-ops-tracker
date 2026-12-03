@@ -13,13 +13,17 @@ import { docHubLabels } from '../documents/dochub'
 export function InboxPage({ app, currentUser }: { app: AppState; currentUser: SignedInUser }) {
   const {
     archivedInquiryItems,
+    canEditModule,
     canUseAI,
     canWrite,
+    canWriteTasks,
     clientName,
     convertInquiry,
+    hasModule,
     inquiryItems,
     newExternalInquiryCount,
     newExternalInquiryIds,
+    openTaskEditor,
     projectName,
     query,
     resolveItem,
@@ -50,6 +54,9 @@ export function InboxPage({ app, currentUser }: { app: AppState; currentUser: Si
           const result = await loadCloudStore<Store>()
           if (result.data) setStore(normalizeStore(result.data, seedStore()))
         }}
+        onOpenTask={canWriteTasks && hasModule('items') ? openTaskEditor : undefined}
+        canUploadDocHub={currentUser.role !== 'Viewer' && hasModule('documents') && canEditModule('documents')}
+        canCreateTasks={canWriteTasks && hasModule('items')}
       />
       <details className="work-hub-shared-inquiries">
         <summary>Existing shared inquiries</summary>

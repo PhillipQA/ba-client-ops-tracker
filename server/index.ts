@@ -121,6 +121,10 @@ const docHubDeps: Parameters<typeof createDocHubService>[0] = {
   organizationById,
   load: loadTenantState,
   commit: commitTenantState,
+  // A task made for a document in Work Hub › DocHub is saved like the person's own, with its work history.
+  commitWork: (id, next, actor, reason, current) => commitServerWork(id, next, actor as SessionUser, reason, current),
+  openStatus: openTaskStatus,
+  today: () => dateKeyInTimeZone(new Date(), followUpTimeZone),
 }
 const docHubService = createDocHubService(docHubDeps)
 registerDocHubWebhook(app, docHubDeps, docHubService)

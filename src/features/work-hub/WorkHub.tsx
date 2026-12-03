@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { splitQuoted } from '../email/quotedText'
 import { LayoutGrid, List, ChevronLeft, ChevronRight, Paperclip, CloudUpload } from 'lucide-react'
 import GitProviderHub from '../integrations/GitProviderHub'
@@ -24,6 +24,11 @@ import { EmailTemplatesManager } from '../email/EmailTemplates'
 import { requestJson, type HttpMethod } from '../../shared/http'
 import { badgeText, unreadStore, useUnreadCounts, type UnreadSource } from './unreadCount'
 import { forgetWorkHubMessage, wantedWorkHubMessage } from './workHubNav'
+
+// Loaded when the DocHub tab is first opened: it brings the DocHub document views with it.
+const WorkHubDocHub = lazy(() => import('./WorkHubDocHub'))
+/** Pages whose people can see DocHub documents (the server allows the same ones). */
+const DOCHUB_MODULES = ['documents', 'items', 'action', 'clients', 'projects']
 
 type Message = {
   id: string
@@ -319,6 +324,9 @@ export default function WorkHub({
   taskSettings,
   currentUser,
   onTaskCreated,
+  onOpenTask,
+  canUploadDocHub = false,
+  canCreateTasks = false,
 }: {
   clients: Client[]
   projects: Project[]
@@ -327,6 +335,12 @@ export default function WorkHub({
   taskSettings?: TaskSettings
   currentUser: UserAccount
   onTaskCreated: () => Promise<void>
+  /** Opens a task in its window (from the DocHub tab's Open task). */
+  onOpenTask?: (id: string) => void
+  /** Document Creation write access: upload to DocHub and track documents found there. */
+  canUploadDocHub?: boolean
+  /** Task write access: make a new task or subtask for a DocHub document. */
+  canCreateTasks?: boolean
 }) {
   const [items, setItems] = useState<Message[]>([]),
     [settings, setSettings] = useState<Settings | null>(null),
@@ -461,7 +475,10 @@ export default function WorkHub({
     return prefs
   }
   const source = tab.toLowerCase() as WorkHubSource
-  const sourceRevision = source === 'manual' ? hubSync.manualRevision : hubSync.integrations[source].revision
+  // The DocHub tab has no messages to sync; it keeps its own list.
+  const sourceRevision = source === 'manual' ? hubSync.manualRevision : (hubSync.integrations[source]?.revision ?? 0)
+  const showDocHub = (currentUser.modules || []).some(module => DOCHUB_MODULES.includes(module))
+  const tabs = [...WORK_HUB_TABS, ...(showDocHub ? [{ id: 'DocHub', label: 'DocHub' } as const] : [])]
   const reloadMessages = () => {
     workHubSync.invalidate(source)
     setRefresh(value => value + 1)
@@ -492,7 +509,7 @@ export default function WorkHub({
     setItems([])
   }, [viewKey])
   useEffect(() => {
-    if (tab === 'GitHub') {
+    if (tab === 'GitHub' || tab === 'DocHub') {
       setItems([])
       setLoading(false)
       return
@@ -1076,7 +1093,7 @@ export default function WorkHub({
       )}
       <div className="panel communication-results">
         <div className="communication-tabs" role="group" aria-label="Work Hub source">
-          {WORK_HUB_TABS.map(({ id, label }) => (
+          {tabs.map(({ id, label }) => (
             <button
               key={id}
               data-tour={`workhub-tab-${id}`}
@@ -1113,6 +1130,19 @@ export default function WorkHub({
             currentUser={currentUser}
             onTaskCreated={onTaskCreated}
           />
+        ) : tab === 'DocHub' ? (
+          <Suspense fallback={<p className="dochub-hub-message">Loading DocHub…</p>}>
+            <WorkHubDocHub
+              clients={clients}
+              projects={projects}
+              tasks={tasks}
+              currentUser={currentUser}
+              canUpload={canUploadDocHub}
+              canCreateTasks={canCreateTasks}
+              onOpenTask={onOpenTask}
+              onTaskCreated={onTaskCreated}
+            />
+          </Suspense>
         ) : (
           <>
             <div className="communication-toolbar">
@@ -1311,7 +1341,7 @@ export default function WorkHub({
           </>
         )}
       </div>
-      {tab !== 'GitHub' && (selected || compose) && (
+      {tab !== 'GitHub' && tab !== 'DocHub' && (selected || compose) && (
         <div
           className="panel communication-detail"
           ref={detailRef}

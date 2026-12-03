@@ -11,6 +11,22 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Work Hub › DocHub: every DocHub document in one place, upload, and track documents sent outside the app
+- **No database update.**
+- **New DocHub tab in Work Hub** (for everyone who can see DocHub documents): the documents sent for signature, in **Active** and **Archive** (signed, voided and finished ones move there by themselves).
+  - Columns: the document and its type (DRF, Sign-off or **Other**) with **Open in DocHub**; what it is linked to (client › project, task or subtask, **Open task**); status; signers (*x of y signed*); who sent it and when; follow-up.
+  - Search (title, client, project, task, signer), **Everyone I can see / Sent or tracked by me**, and a client filter. A title opens the usual document details (refresh, reminders, void, remove, signed PDF, Drive).
+- **Upload to DocHub** (Document Creation write access): a PDF, Word or Excel file up to 15 MB, its title and type (**Other** is new, next to DRF and Sign-off), what it is linked to, and who signs.
+  - **Link to**: the project (type to search; completed projects are left out), its client (filled in from the project), then a task or subtask of that project, or **+ New subtask / + New task** made for the document.
+  - A task or subtask made while uploading **starts today** and is **followed up the next working day** (Friday gives Monday).
+  - The document is uploaded as an unsent draft with its recipients, like Document Creation; signature fields are placed and the request is sent in DocHub. The dialog gives the **Open in DocHub** link once DocHub has converted the file.
+  - **No time logging here**: time is logged from the task window, as usual.
+- **Found in DocHub, not tracked yet** (everyone with DocHub access): documents in the company DocHub account that this app does not track, for example ones others sent from DocHub itself. **Track** shows the document's status and signers (names only), asks what to link it to (an existing task or subtask, or a new one) and its type, and adds it to the list.
+  - **Tracking changes nothing in DocHub**: no recipients or drafts are added to a document made outside the app; it then updates like the others.
+  - A task made while tracking starts today and gets the usual **3-day follow-up** once the document is out for signature.
+  - A document already fully signed when tracked does not send a "Signature complete" notification.
+- Server: `GET /api/dochub/untracked` (the account's DocHub list, read at most every 2 minutes, without documents already tracked), `GET /api/dochub/untracked/:documentId` (preview) and `POST /api/dochub/track`. `POST /api/dochub/prepare` takes the **Other** type and a `newTask` to make first; a retry of the same request makes no second task or document ([server/integrations/dochub.ts](server/integrations/dochub.ts), [src/features/work-hub/WorkHubDocHub.tsx](src/features/work-hub/WorkHubDocHub.tsx)).
+
 ### New tracker Sheets are editable by everyone at the company
 - **No database update.**
 - **Who can edit:** a Google Sheet made from a tracker (**Create Google Sheet**) in the account Google Drive is no longer limited to the person who made it. Anyone with an **@iripple.com** or **@iripple.net** email can edit it, using its link (it is not listed in their Drive search).
