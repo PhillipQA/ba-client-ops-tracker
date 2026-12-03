@@ -127,7 +127,7 @@ const normal = (value: string) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 export type MatchedTest = AutomatedTest & { caseId: string; how: 'code' | 'title' | 'manual' | '' }
 /**
@@ -141,7 +141,7 @@ export function matchTests(tests: readonly AutomatedTest[], cases: readonly RtmT
     .filter(item => item.code)
     .map(item => ({
       id: item.id,
-      pattern: new RegExp(`(^|[^\\p{L}\\p{N}])${escape(item.code)}($|[^\\p{L}\\p{N}])`, 'iu'),
+      pattern: new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(item.code)}($|[^\\p{L}\\p{N}])`, 'iu'),
     }))
   const byTitle = usable.map(item => ({ id: item.id, title: normal(item.title) })).filter(item => item.title)
   return tests.map(test => {
