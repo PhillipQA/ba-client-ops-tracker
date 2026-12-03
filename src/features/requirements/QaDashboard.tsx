@@ -197,7 +197,7 @@ export function QaDashboard({
                       <th>Blocked</th>
                       <th>Not run</th>
                       <th>Open defects</th>
-                      <th>Newest release</th>
+                      <th className="rtm-qa-dash-wrap">Newest release</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -225,7 +225,7 @@ export function QaDashboard({
                             <small>{`${r.bySeverity.Critical} Critical · ${r.bySeverity.Major} Major`}</small>
                           )}
                         </td>
-                        <td>
+                        <td className="rtm-qa-dash-wrap">
                           {r.release ? (
                             <span className={`rtm-qa-dash-release ${r.release.ready ? 'ready' : 'not-ready'}`}>
                               {r.release.ready ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
@@ -342,7 +342,11 @@ function Activity({ days }: { days: ReturnType<typeof activityByDay> }) {
       {all ? (
         <div className="rtm-qa-dash-chart" onMouseLeave={() => setHover(null)}>
           {days.map((day, index) => (
-            <div key={day.day} className="rtm-qa-dash-day" onMouseEnter={() => setHover(index)}>
+            <div
+              key={day.day}
+              className={`rtm-qa-dash-day${index >= days.length / 2 ? ' late' : ''}`}
+              onMouseEnter={() => setHover(index)}
+            >
               <div
                 className="rtm-qa-dash-bar"
                 tabIndex={0}
