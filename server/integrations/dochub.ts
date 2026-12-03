@@ -13,8 +13,17 @@ import {
   draftPacket,
   signingStatus,
 } from './dochub-api'
-import { archivedWorkReason, workContext, LifecycleError } from '../../src/features/tasks/lifecycle'
+import { archivedWorkReason, workContext, LifecycleError, isWorkDone } from '../../src/features/tasks/lifecycle'
 import { canRemoveDocHub, canVoidDocHub } from '../../src/features/documents/dochub'
+import { DOCHUB_KINDS, isDocHubKind, newWorkDates } from '../../src/features/documents/docHubWork'
+import {
+  findCommunicationTaskDuplicate,
+  findSubtaskDuplicate,
+  nextSubtaskOrder,
+  subtaskParentProblem,
+} from '../../src/features/work-hub/communicationTasks'
+import { defaultWaitingOn } from '../../src/features/tasks/waitingOn'
+import { dateKeyInTimeZone } from '../services/follow-up-rollover'
 import type { DriveFiler } from './google-drive'
 import { scopeFor } from '../../src/shared/access'
 import { canCreateWork, visibleTask, visibleTaskIds } from '../services/visibility'
@@ -28,6 +37,12 @@ type Deps = {
   request?: typeof fetch
   /** Set once Google Drive is wired; a fully signed PDF is then filed under its task. */
   driveFiler?: DriveFiler
+  /** Saves a task made for a document with its work history, like the person's own save. Defaults to `commit`. */
+  commitWork?: (id: string, state: any, actor: any, reason: string, before: any) => Promise<any>
+  /** The first open task status. */
+  openStatus?: (state: any) => string
+  /** Today in the follow-up time zone (YYYY-MM-DD). */
+  today?: () => string
 }
 // MISSING: DocHub no longer has the document (deleted there); scans stop checking it until someone refreshes it.
 const terminal = new Set(['DONE', 'COMPLETE', 'COMPLETED', 'REJECTED', 'VOID', 'VOIDED', 'EXPIRED', 'MISSING'])
@@ -35,6 +50,12 @@ const terminal = new Set(['DONE', 'COMPLETE', 'COMPLETED', 'REJECTED', 'VOID', '
 class MissingInDocHub extends Error {}
 const missingOn404 = (error: unknown): never => {
   if (error instanceof DocHubError && error.providerStatus === 404) throw new MissingInDocHub()
+  throw error
+}
+/** DocHub answered 404 while looking a document up by its ID. */
+const notFoundInDocHub = (error: unknown): never => {
+  if (error instanceof DocHubError && error.providerStatus === 404)
+    throw new DocHubError('That document was not found in DocHub. It may have been deleted there.', 404)
   throw error
 }
 const actorName = (actor: any) =>
@@ -72,14 +93,14 @@ function signedPdfContentDisposition(fileName: string): string {
 }
 export function validatePreparation(input: any) {
   if (!uuid.test(String(input?.id || ''))) throw new DocHubError('A valid preparation ID is required.')
-  if (!['DRF', 'Sign-Off'].includes(input.kind)) throw new DocHubError('Choose DRF or Sign-Off.')
+  if (!isDocHubKind(input?.kind)) throw new DocHubError(`Choose a document type: ${DOCHUB_KINDS.join(', ')}.`)
   const fileName = String(input.fileName || '')
       .replace(/[\\/\r\n]/g, '_')
       .slice(0, 180),
     ext = fileName.split('.').pop()?.toLowerCase() || ''
   const encoded = String(input.fileData || '')
   if (!types[ext] || encoded.length > 21 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))
-    throw new DocHubError('Use a generated PDF, DOCX or XLSX up to 15 MB.')
+    throw new DocHubError('Use a PDF, Word (.docx) or Excel (.xlsx) file up to 15 MB.')
   const bytes = Buffer.from(encoded, 'base64')
   if (!bytes.length || bytes.length > 15 * 1024 * 1024)
     throw new DocHubError('Document must be between 1 byte and 15 MB.')
@@ -288,6 +309,8 @@ const documentFields = [
   'driveFile',
   'driveNote',
   'driveError',
+  'tracked',
+  'docHubOwner',
 ]
 const documentProjection = documentFields.map(field => `${field}:data->${field}`).join(',')
 export function documentHistoryRevision(rows: any[]) {
@@ -320,6 +343,71 @@ function mirrorProjection(doc: any) {
       }),
     )
     .digest('hex')
+}
+
+/** A DocHub document ID as the API gives it. */
+const DOCUMENT_ID = /^[a-zA-Z0-9_-]{3,120}$/
+const firstOpenStatus = (state: any) =>
+  String((state?.taskSettings?.statuses || []).find((status: any) => status && !status.closed)?.label || 'Open')
+const text = (value: unknown, max: number) =>
+  String(value ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+/** Who owns or made a document in DocHub, when the API says. */
+const ownerName = (row: any) =>
+  text(
+    row?.owner?.name ||
+      row?.ownerName ||
+      row?.owner_name ||
+      row?.user?.name ||
+      row?.createdBy?.name ||
+      row?.creator?.name ||
+      [row?.owner?.firstName, row?.owner?.lastName].filter(Boolean).join(' ') ||
+      row?.owner?.email ||
+      '',
+    120,
+  )
+/**
+ * One document from DocHub's document list, read tolerantly (the list may come as plain rows or as JSON:API rows with
+ * `attributes`). Templates, deleted documents and rows without a usable ID give null.
+ */
+export function docHubListEntry(raw: any) {
+  const row = raw?.attributes ? { id: raw.id, ...raw.attributes } : raw || {}
+  const documentId = String(row.id ?? row.documentId ?? '').trim()
+  if (
+    !DOCUMENT_ID.test(documentId) ||
+    row.isTemplate ||
+    row.is_template ||
+    row.deletedAt ||
+    row.deleted_at ||
+    row.trashed
+  )
+    return null
+  return {
+    documentId,
+    title: text(row.title || row.name || row.fileName || row.filename, 180) || 'Untitled document',
+    ownerName: ownerName(row),
+    createdAt: String(row.createdAt || row.created_at || row.dateCreated || ''),
+    updatedAt: String(row.updatedAt || row.updated_at || row.modifiedAt || ''),
+    signRequestId: String(row.signRequestId || row.sign_request_id || ''),
+    documentUrl: docHubUrl(row.fullUrl || row.url) || docHubUrl(`https://dochub.com/d/${docHubId(documentId)}`),
+  }
+}
+/** Every usable document in a DocHub list answer, once each, newest first. */
+export function docHubListEntries(body: any) {
+  const rows = Array.isArray(body)
+    ? body
+    : Array.isArray(body?.data)
+      ? body.data
+      : Array.isArray(body?.documents)
+        ? body.documents
+        : []
+  const seen = new Set<string>()
+  return rows
+    .map(docHubListEntry)
+    .filter((entry: any) => entry && !seen.has(entry.documentId) && seen.add(entry.documentId))
+    .sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)))
 }
 
 export function createDocHubService(deps: Deps) {
@@ -585,7 +673,8 @@ export function createDocHubService(deps: Deps) {
           doc.documentUrl =
             docHubUrl(remoteDocument.fullUrl) || docHubUrl(`https://dochub.com/d/${docHubId(doc.documentId)}`)
           doc.signRequestId = remoteDocument.signRequestId || doc.signRequestId
-          if (!doc.signRequestId) {
+          // A tracked document was made outside this app: its recipients are DocHub's to manage, not ours.
+          if (!doc.signRequestId && !doc.tracked) {
             const existing = await api.call(`/document-roles?filter[documentId]=${docHubId(doc.documentId)}`)
             const roles = (Array.isArray(existing.data) ? existing.data : []).map((r: any) =>
               r.attributes ? { id: r.id, ...r.attributes } : r,
@@ -719,7 +808,9 @@ export function createDocHubService(deps: Deps) {
             }
           }
           const messages: Record<string, string> = {
-            SETUP_REQUIRED: 'Signer emails prepared. Signature setup required; no invitations sent.',
+            SETUP_REQUIRED: doc.tracked
+              ? 'Not sent for signature yet in DocHub.'
+              : 'Signer emails prepared. Signature setup required; no invitations sent.',
             PREPARING: 'Unsent signing draft created. Open DocHub to place and assign signature fields.',
             READY_TO_REVIEW: 'Required signature fields found for all recipients. Review and send in DocHub.',
             SENT: 'Sent for signature in DocHub.',
@@ -735,6 +826,11 @@ export function createDocHubService(deps: Deps) {
           }
           if (messages[doc.status])
             addEvent(doc, `status:${doc.status}`, messages[doc.status], doc.status === 'COMPLETED')
+          // A document already fully signed when someone started tracking it: no "Signature complete" notification.
+          if (doc.firstCheckPending) {
+            if (doc.status === 'COMPLETED') doc.completionNotified = true
+            delete doc.firstCheckPending
+          }
         }
       } catch (e) {
         if (e instanceof MissingInDocHub) {
@@ -774,6 +870,133 @@ export function createDocHubService(deps: Deps) {
       return doc
     })
   }
+  /** The client and project a document goes under: its task's, else the client (and project) chosen. */
+  function linkedContext(current: any, user: any, link: { taskId?: string; clientId?: string; projectId?: string }) {
+    const task = link.taskId ? visibleTask(current, user, String(link.taskId), 'write') : undefined
+    if (link.taskId && !task) throw new DocHubError('Select an existing task or subtask in this account.', 404)
+    if (!task && link.clientId && !canCreateWork(current, user, { clientId: link.clientId, projectId: link.projectId }))
+      throw new DocHubError('You don’t have access to that client.', 403)
+    if (task) {
+      if (!user.modules?.some((m: string) => ['items', 'action', 'clients', 'projects'].includes(m)))
+        throw new DocHubError('Task access is required to link this document.', 403)
+      const reason = archivedWorkReason(current, task)
+      if (reason) throw new DocHubError(reason, 409)
+    }
+    const ctx = task
+      ? workContext(current, task)
+      : { clientId: String(link.clientId || ''), projectId: String(link.projectId || '') }
+    if (link.clientId && task && ctx.clientId !== link.clientId)
+      throw new DocHubError('The linked task belongs to a different client.')
+    if (
+      !task &&
+      ctx.projectId &&
+      !(current?.projects || []).some(
+        (p: any) => p.id === ctx.projectId && !p.archived && (!p.clientId || p.clientId === ctx.clientId),
+      )
+    )
+      throw new DocHubError('Select an active project of this client.')
+    if (ctx.clientId && !(current?.clients || []).some((c: any) => c.id === ctx.clientId && !c.archived))
+      throw new DocHubError('Select an active client in this account.')
+    return { task, clientId: ctx.clientId || '', projectId: ctx.projectId || '' }
+  }
+  /**
+   * A task, or a subtask under an open task, made for a document in Work Hub › DocHub. It starts today and is assigned
+   * to the person; one made while uploading is followed up the next working day (see newWorkDates). It is saved before
+   * the document so the document can link to it. Asking again with the same ID (a retry after a lost answer) gives the
+   * task made the first time instead of a second one.
+   */
+  async function createWorkFor(tenant: string, user: any, spec: any, from: 'upload' | 'track', documentTitle: string) {
+    const id = String(spec?.id || '')
+    if (!uuid.test(id)) throw new DocHubError('A valid new task ID is required.')
+    if (user.role === 'Viewer' || (!user.modules?.includes('items') && user.role !== 'Administrator'))
+      throw new DocHubError('Task write access is required to add a task here.', 403)
+    const subtask = spec?.kind === 'subtask'
+    const title = text(spec?.title || documentTitle, 200)
+    if (!title) throw new DocHubError(subtask ? 'Enter a subtask title.' : 'Enter a task title.')
+    for (let attempt = 0; ; attempt++) {
+      const current = (await deps.load(tenant)).data
+      if (!current) throw new DocHubError('Workspace data is unavailable. Retry shortly.', 503)
+      const items: any[] = Array.isArray(current.items) ? current.items : []
+      const made = items.find(item => item.id === id)
+      if (made) {
+        if (!visibleTask(current, user, id, 'write')) throw new DocHubError('That task ID is already in use.', 409)
+        return made
+      }
+      const parentTaskId = subtask ? String(spec?.parentTaskId || '') : ''
+      const parent = parentTaskId ? items.find(item => item.id === parentTaskId) : undefined
+      if (subtask) {
+        const problem = subtaskParentProblem(parent, status =>
+          isWorkDone({ status } as any, current.taskSettings || { statuses: [] }),
+        )
+        if (problem) throw new DocHubError(problem)
+        if (!visibleTask(current, user, parentTaskId, 'write')) throw new DocHubError('That task was not found.', 404)
+      }
+      const ctx = parent
+        ? workContext(current, parent)
+        : { clientId: String(spec?.clientId || ''), projectId: String(spec?.projectId || '') }
+      const project = (current.projects || []).find((p: any) => p.id === ctx.projectId && !p.archived)
+      const clientId = String(project?.clientId || ctx.clientId || '')
+      if (
+        !project ||
+        !clientId ||
+        (ctx.clientId && ctx.clientId !== clientId) ||
+        !(current.clients || []).some((c: any) => c.id === clientId && !c.archived)
+      )
+        throw new DocHubError(
+          parent
+            ? `“${parent.title}” has no active client and project, so a subtask cannot be added to it here.`
+            : 'Select an active project.',
+        )
+      if (!canCreateWork(current, user, { clientId, projectId: project.id, parentTaskId }))
+        throw new DocHubError('You don’t have access to that client or project.', 403)
+      const duplicate = parent
+        ? findSubtaskDuplicate(items, parent.id, title)
+        : findCommunicationTaskDuplicate(items, { title, clientId, projectId: project.id })
+      if (duplicate)
+        throw new DocHubError(
+          parent
+            ? `“${parent.title}” already has a subtask named “${duplicate.title}”. Pick it from the list or enter a different title.`
+            : `A task named “${duplicate.title}” already exists in this project. Pick it from the list or enter a different title.`,
+          409,
+        )
+      const today = deps.today?.() || dateKeyInTimeZone()
+      const account = (current.accounts || []).find((a: any) => a.id === user.id)
+      const item = {
+        id,
+        clientId,
+        projectId: project.id,
+        ...(parent ? { parentTaskId: parent.id, subtaskOrder: nextSubtaskOrder(items, parent.id) } : {}),
+        title,
+        type: 'Task',
+        priority: 'Medium',
+        status: deps.openStatus?.(current) || firstOpenStatus(current),
+        waitingOn: defaultWaitingOn(current.taskSettings),
+        owner: account?.name || actorName(user),
+        assignedToUserId: user.id,
+        dateRaised: today,
+        dueDate: '',
+        ...newWorkDates(today, from),
+        description: `Made for the DocHub document “${text(documentTitle, 180) || title}”.`,
+        resolution: '',
+        source: 'Internal',
+      }
+      try {
+        await (deps.commitWork || deps.commit)(
+          tenant,
+          { ...current, items: [item, ...items] },
+          user,
+          'dochub-task',
+          current,
+        )
+        return item
+      } catch (e) {
+        // Someone else saved first: read the workspace again and retry.
+        if ((e as any)?.raced && attempt < 3) continue
+        if (e instanceof LifecycleError) throw new DocHubError(e.message, 409)
+        throw e
+      }
+    }
+  }
   async function prepare(tenant: string, user: any, input: any) {
     const clean = validatePreparation(input)
     await active(tenant)
@@ -789,40 +1012,175 @@ export function createDocHubService(deps: Deps) {
           throw new DocHubError('This preparation ID already belongs to another document revision.', 409)
         return
       }
+      // Work Hub upload: a new task or subtask for the document, made first so the document can link to it.
+      if (!clean.taskId && input?.newTask)
+        clean.taskId = String((await createWorkFor(tenant, user, input.newTask, 'upload', clean.title)).id)
       const current = (await deps.load(tenant)).data
-      const task = clean.taskId ? visibleTask(current, user, String(clean.taskId), 'write') : undefined
-      if (clean.taskId && !task) throw new DocHubError('Select an existing task or subtask in this account.', 404)
-      if (!task && clean.clientId && !canCreateWork(current, user, { clientId: clean.clientId }))
-        throw new DocHubError('You don’t have access to that client.', 403)
-      if (task) {
-        if (!user.modules?.some((m: string) => ['items', 'action', 'clients', 'projects'].includes(m)))
-          throw new DocHubError('Task access is required to link this document.', 403)
-        const reason = archivedWorkReason(current, task)
-        if (reason) throw new DocHubError(reason, 409)
-      }
-      const ctx = task ? workContext(current, task) : { clientId: clean.clientId, projectId: '' }
-      if (clean.clientId && task && ctx.clientId !== clean.clientId)
-        throw new DocHubError('The linked task belongs to a different client.')
-      if (ctx.clientId && !(current?.clients || []).some((c: any) => c.id === ctx.clientId && !c.archived))
-        throw new DocHubError('Select an active client in this account.')
+      const ctx = linkedContext(current, user, {
+        taskId: clean.taskId,
+        clientId: clean.clientId,
+        projectId: String(input?.projectId || ''),
+      })
       const creatorName =
         String(user.name || user.username || 'User')
           .trim()
           .slice(0, 120) || 'User'
       const doc = {
         ...clean,
-        clientId: ctx.clientId || '',
-        projectId: ctx.projectId || '',
+        clientId: ctx.clientId,
+        projectId: ctx.projectId,
         createdBy: user.id,
         createdByName: creatorName,
         createdAt: new Date().toISOString(),
         status: 'UPLOADING',
         events: [],
       }
-      addEvent(doc, 'generated', `Generated by ${creatorName} and queued for DocHub draft preparation.`)
+      addEvent(
+        doc,
+        'generated',
+        input?.source === 'upload'
+          ? `Uploaded by ${creatorName} and queued for DocHub draft preparation.`
+          : `Generated by ${creatorName} and queued for DocHub draft preparation.`,
+      )
       await save(tenant, doc)
     })
     return refresh(tenant, clean.id, true)
+  }
+  /** DocHub's document list for this account, read at most every 2 minutes (20 seconds when asked to check now). */
+  const remoteLists = new Map<string, { at: number; entries: any[] }>()
+  /**
+   * Documents in the account's DocHub that this tracker does not track yet: sent from DocHub itself, or made by someone
+   * outside the app. Shown to everyone who can see DocHub documents, so anyone can start tracking one.
+   */
+  async function untracked(tenant: string, fresh = false) {
+    const api = await active(tenant)
+    let cached = remoteLists.get(tenant)
+    const age = cached ? Date.now() - cached.at : Infinity
+    if (age > 120_000 || (fresh && age > 20_000)) {
+      cached = { at: Date.now(), entries: docHubListEntries(await api.call('/documents?perPage=100')) }
+      remoteLists.set(tenant, cached)
+    }
+    const entries = cached!.entries
+    if (!entries.length) return []
+    const [tracked, recent] = await Promise.all([
+      database()
+        .from('tenant_dochub_documents')
+        .select('document_id')
+        .eq('tenant_id', tenant)
+        .in(
+          'document_id',
+          entries.map(entry => entry.documentId),
+        ),
+      documentQuery(tenant, 'title:data->title,documentId:data->documentId'),
+    ])
+    check(tracked.error)
+    check(recent.error)
+    const ids = new Set((tracked.data || []).map((row: any) => String(row.document_id)))
+    // A document this app is still uploading has no DocHub ID here yet: leave it out by its title meanwhile.
+    const uploading = new Set(
+      (recent.data || []).filter((row: any) => !row.documentId).map((row: any) => String(row.title || '')),
+    )
+    return entries.filter(entry => !ids.has(entry.documentId) && !uploading.has(entry.title))
+  }
+  /** A closer look at one DocHub document before tracking it: its status and who signs (names only). */
+  async function preview(tenant: string, documentId: string) {
+    if (!DOCUMENT_ID.test(documentId)) throw new DocHubError('Choose a DocHub document.')
+    const api = await active(tenant)
+    const remote = await api.call(`/documents/${docHubId(documentId)}`).catch(notFoundInDocHub)
+    if (remote.isTemplate) throw new DocHubError('Templates cannot be tracked. Choose a regular document.')
+    const entry = docHubListEntry({ ...remote, id: remote.id || documentId })
+    let status = 'SETUP_REQUIRED',
+      signers: { name: string; signed: boolean }[] = []
+    if (remote.signRequestId) {
+      const request = await api
+        .call(`/sign-requests/${docHubId(remote.signRequestId)}?include=document,signers.user`)
+        .catch(() => null)
+      if (request) {
+        status = signingStatus(request)
+        signers = (Array.isArray(request.signersData) ? request.signersData : [])
+          .filter((signer: any) => !signer.removed)
+          .map((signer: any) => ({
+            name: text(signer.name || signer.email || 'Signatory', 100),
+            signed: Boolean(signer.signedAt || signer.status === 'FINALIZED'),
+          }))
+      } else status = 'UNKNOWN'
+    }
+    return { ...entry, status, signers }
+  }
+  /**
+   * Starts tracking a document already in DocHub: linked to a task or subtask (an existing one, or one made here), it
+   * joins the DocHub list and updates like the others. Nothing is changed in DocHub: no recipients or drafts are added.
+   */
+  async function track(tenant: string, user: any, input: any) {
+    const id = String(input?.id || '')
+    if (!uuid.test(id)) throw new DocHubError('A valid tracking ID is required.')
+    const documentId = String(input?.documentId || '').trim()
+    if (!DOCUMENT_ID.test(documentId)) throw new DocHubError('Choose a DocHub document.')
+    if (!isDocHubKind(input?.kind)) throw new DocHubError(`Choose a document type: ${DOCHUB_KINDS.join(', ')}.`)
+    const followUpDays = input?.followUpDays === undefined ? 3 : Number(input.followUpDays)
+    if (!Number.isInteger(followUpDays) || followUpDays < 0 || followUpDays > 90)
+      throw new DocHubError('Follow-up must be from 0 to 90 days.')
+    if (!input?.taskId && !input?.newTask)
+      throw new DocHubError('Link the document to a task or subtask, or add a new one for it.')
+    const api = await active(tenant)
+    await locked(`${tenant}:track:${documentId}`, async () => {
+      let existing: any
+      try {
+        existing = await load(tenant, id)
+      } catch (e) {
+        if (!(e instanceof DocHubError) || e.status !== 404) throw e
+      }
+      // A retry after a lost answer: this tracking ID already holds the document.
+      if (existing) {
+        if (existing.documentId !== documentId)
+          throw new DocHubError('This tracking ID already belongs to another document.', 409)
+        return
+      }
+      const other = await database()
+        .from('tenant_dochub_documents')
+        .select('id')
+        .eq('tenant_id', tenant)
+        .eq('document_id', documentId)
+        .maybeSingle()
+      check(other.error)
+      if (other.data) throw new DocHubError('This DocHub document is already tracked.', 409)
+      const remote = await api.call(`/documents/${docHubId(documentId)}`).catch(notFoundInDocHub)
+      if (remote.isTemplate) throw new DocHubError('Templates cannot be tracked. Choose a regular document.')
+      const title = text(input?.title || remote.title || remote.name, 180) || 'DocHub document'
+      const taskId = input?.taskId
+        ? String(input.taskId)
+        : String((await createWorkFor(tenant, user, input.newTask, 'track', title)).id)
+      const current = (await deps.load(tenant)).data
+      const ctx = linkedContext(current, user, { taskId })
+      const name = actorName(user)
+      const doc = {
+        id,
+        kind: input.kind,
+        title,
+        fileName: '',
+        documentId,
+        signers: [],
+        sequential: false,
+        followUpDays,
+        taskId,
+        clientId: ctx.clientId,
+        projectId: ctx.projectId,
+        createdBy: user.id,
+        createdByName: name,
+        createdAt: new Date().toISOString(),
+        docHubOwner: ownerName(remote),
+        status: 'UPLOADED',
+        events: [],
+        // Made outside this app: never add recipients or a signing draft to it.
+        tracked: true,
+        rolesPrepared: true,
+        draftAttempted: true,
+        firstCheckPending: true,
+      }
+      addEvent(doc, 'tracked', `${name} started tracking this document from DocHub. Nothing was changed in DocHub.`)
+      await save(tenant, doc)
+    })
+    return refresh(tenant, id, true)
   }
   async function notifySigner(tenant: string, id: string, signerId: string, actor: any) {
     const refreshed = await refresh(tenant, id, true)
@@ -1069,6 +1427,9 @@ export function createDocHubService(deps: Deps) {
     revision,
     mirror,
     prepare,
+    untracked,
+    preview,
+    track,
     refresh,
     notifySigner,
     voidRequest,
@@ -1350,6 +1711,29 @@ export function registerDocHubRoutes(app: Express, deps: Deps, service = createD
     wrap(async (req, res) => {
       const u = write(req)
       res.json({ document: publicDocument(await service.prepare(tenant(req), u, req.body)) })
+    }),
+  )
+  // Work Hub › DocHub: documents in the account's DocHub not tracked here yet, for everyone who can see DocHub.
+  app.get(
+    '/api/dochub/untracked',
+    ...scope,
+    wrap(async (req, res) => {
+      res.json({ documents: await service.untracked(tenant(req), req.query.fresh === '1') })
+    }),
+  )
+  app.get(
+    '/api/dochub/untracked/:documentId',
+    ...scope,
+    wrap(async (req, res) => {
+      res.json({ document: await service.preview(tenant(req), String(req.params.documentId)) })
+    }),
+  )
+  app.post(
+    '/api/dochub/track',
+    ...scope,
+    wrap(async (req, res) => {
+      const u = write(req)
+      res.json({ document: publicDocument(await service.track(tenant(req), u, req.body)) })
     }),
   )
   app.post(
