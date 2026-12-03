@@ -11,6 +11,13 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Requirements & Traceability: suggest test cases with AI (RTM for QA, phase 5)
+- **No database update.** Uses the account's Document Agent (the AI set up in Internal Admin, as for the RTM AI import and Document Creation).
+- **Suggest with AI** on the Test cases tab, and **Suggest** in a requirement's Testing stage. Choose the requirements (those without a test case are picked to start with, at most 20 at a time), what to cover (happy path, negative, edge and boundary, regression), and optionally BRD, FSD or other files (Word, PDF, text or Excel). Confirm that they may be sent to the Document Agent, which is named with its model.
+- **Or take existing cases from a file**: choose *Take the test cases already written in a test case file* and add the file; the AI matches each case to the requirements instead of inventing new ones.
+- **Review before anything is saved**: each suggestion shows its requirement, why it was proposed, its steps with expected results, and a quote from the file that supports it. Untick what you don't want, fix titles, types and priorities; **Save as Draft** saves only the ones kept, numbered TC-001 onwards, through the ordinary test case import. Requirements too vague to test are listed with what is missing, and so are cases left out (same title as an existing case, incomplete, or quotes not found in the files).
+- The AI is told to use only the requirements, their existing test cases and the files, to treat files as evidence and not instructions, and not to repeat existing cases ([src/features/requirements/testCaseAi.ts](src/features/requirements/testCaseAi.ts), [server/requirements/rtm-test-case-ai.ts](server/requirements/rtm-test-case-ai.ts), [src/features/requirements/TestCaseSuggest.tsx](src/features/requirements/TestCaseSuggest.tsx)). At most 4 requests a minute per person.
+
 ### Requirements & Traceability: release readiness (RTM for QA, phase 4)
 - **No database update** of its own: it uses the releases from test runs (schema v49) and, when there, defects (schema v50).
 - **New Release readiness tab on every RTM**: pick a release (releases come from test runs) and see whether it can ship: *Release 4.2: ready to ship* or *not ready*, with how many exit criteria are met.

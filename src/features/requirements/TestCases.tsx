@@ -1,7 +1,7 @@
 // Requirements & Traceability › Test cases: the RTM's test cases (list, filters, editor, import) and the small views
 // that show them elsewhere on the RTM page (a requirement's Testing stage, the Coverage tab).
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, FileSpreadsheet, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileSpreadsheet, Plus, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
 import { orderedRequirements, type RtmMatrix, type RtmStore } from './rtm'
 import { readRtmImport } from './rtm-export'
@@ -138,12 +138,15 @@ export function TestCasesTab({
   onOpen,
   onImport,
   latest,
+  onSuggest,
 }: {
   matrix: RtmMatrix
   tests: TestCaseStore
   writable: boolean
   onOpen: (editor: { id?: string; requirementId?: string }) => void
   onImport: () => void
+  /** Opens Suggest with AI (TestCaseSuggest.tsx). */
+  onSuggest?: () => void
   /** Each case's latest finished result in a test run, by case id (when test runs are available). */
   latest?: Record<string, ResultLine>
 }) {
@@ -195,6 +198,12 @@ export function TestCasesTab({
         <div>
           {writable && (
             <>
+              {onSuggest && (
+                <button type="button" className="secondary" onClick={onSuggest}>
+                  <Sparkles size={16} />
+                  Suggest with AI
+                </button>
+              )}
               <button type="button" className="secondary" onClick={onImport}>
                 <Upload size={16} />
                 Import
@@ -837,6 +846,7 @@ export function RequirementTestCases({
   writable,
   onOpen,
   latest,
+  onSuggest,
 }: {
   matrix: RtmMatrix
   requirementId: string
@@ -844,6 +854,7 @@ export function RequirementTestCases({
   writable: boolean
   onOpen: (editor: { id?: string; requirementId?: string }) => void
   latest?: Record<string, ResultLine>
+  onSuggest?: (requirementId: string) => void
 }) {
   const cases = casesForRequirement(matrix, requirementId, tests.cases)
   return (
@@ -851,10 +862,18 @@ export function RequirementTestCases({
       <div>
         <h3>Test cases</h3>
         {writable && (
-          <button type="button" className="secondary compact" onClick={() => onOpen({ requirementId })}>
-            <Plus size={14} />
-            Add test case
-          </button>
+          <div className="rtm-run-quick">
+            {onSuggest && (
+              <button type="button" className="secondary compact" onClick={() => onSuggest(requirementId)}>
+                <Sparkles size={14} />
+                Suggest
+              </button>
+            )}
+            <button type="button" className="secondary compact" onClick={() => onOpen({ requirementId })}>
+              <Plus size={14} />
+              Add test case
+            </button>
+          </div>
         )}
       </div>
       {!tests.ready && !tests.error && <p className="rtm-hint">Loading test cases…</p>}

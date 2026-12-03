@@ -1825,3 +1825,111 @@
     display: none !important;
   }
 }
+/* Suggest test cases with AI (RTM for QA, phase 5) */
+.rtm-suggest {
+  display: grid;
+  gap: 14px;
+}
+.rtm-suggest fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.rtm-suggest legend {
+  margin-bottom: 6px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.rtm-suggest-focus {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.rtm-suggest-upload {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px !important;
+  justify-self: start;
+  cursor: pointer;
+}
+.rtm-suggestions {
+  display: grid;
+  gap: 10px;
+  max-height: 55vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.rtm-suggestions > li {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--rtm-border);
+  border-radius: 10px;
+}
+.rtm-suggestions > li.dropped {
+  opacity: 0.5;
+}
+.rtm-suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rtm-dialog .rtm-suggestion-head .rtm-suggestion-title {
+  flex: 1;
+}
+.rtm-dialog .rtm-suggestion-head select {
+  width: 130px;
+  flex: 0 0 auto;
+}
+.rtm-suggestions ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 22px;
+  font-size: 12.5px;
+}
+.rtm-suggestions ol li {
+  display: grid;
+}
+.rtm-suggestions small {
+  color: var(--rtm-muted);
+}
+.rtm-suggestions blockquote {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--rtm-border);
+  color: var(--rtm-muted);
+  font-size: 12px;
+}
+.rtm-dialog > .rtm-suggest {
+  padding: 22px 24px;
+}
+.rtm-dialog > .rtm-suggest > .rtm-dialog-actions {
+  margin: 0;
+}
+.rtm-dialog > .rtm-suggest .rtm-insights ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.rtm-dialog > .rtm-suggest .rtm-insights {
+  padding: 12px 14px;
+}
+@media (max-width: 760px) {
+  .rtm-dialog > .rtm-suggest {
+    padding: 18px;
+  }
+}
+.rtm-dialog .rtm-suggest-mode input[type="radio"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.rtm-dialog .rtm-suggest-mode label {
+  font-weight: 400;
+}

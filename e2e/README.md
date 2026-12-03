@@ -21,6 +21,7 @@ uniquely named records, and the tests run one at a time.
 | `14-rtm-test-runs` | Requirements & Traceability › Test runs: a failed case fails the requirement's Testing stage; a retest on the next build passes it |
 | `15-rtm-defects` | Requirements & Traceability › Defects: a defect raised from a failed case closes when its retest passes |
 | `16-rtm-release-readiness` | Requirements & Traceability › Release readiness: not ready and No-go with a failed case; ready and Go after a passing retest |
+| `17-rtm-suggest-test-cases` | Requirements & Traceability › Suggest with AI (Document Agent stubbed): review suggestions, keep one, saved as Draft |
 
 ## Screenshots
 
