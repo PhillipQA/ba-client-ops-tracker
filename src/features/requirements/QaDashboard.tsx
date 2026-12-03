@@ -197,7 +197,7 @@ export function QaDashboard({
                       <th>Blocked</th>
                       <th>Not run</th>
                       <th>Open defects</th>
-                      <th>Newest release</th>
+                      <th className="rtm-qa-dash-wrap">Newest release</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -225,7 +225,7 @@ export function QaDashboard({
                             <small>{`${r.bySeverity.Critical} Critical · ${r.bySeverity.Major} Major`}</small>
                           )}
                         </td>
-                        <td>
+                        <td className="rtm-qa-dash-wrap">
                           {r.release ? (
                             <span className={`rtm-qa-dash-release ${r.release.ready ? 'ready' : 'not-ready'}`}>
                               {r.release.ready ? <CheckCircle2 size={14} /> : <XCircle size={14} />}

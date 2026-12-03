@@ -96,6 +96,9 @@ test('the QA dashboard shows pass rate, first-time pass, retests and the day’s
   await expect(row.getByRole('cell').nth(4)).toHaveText('1')
   await expect(row.getByRole('cell').nth(5)).toHaveText('0')
   await expect(row).toContainText('5.0: ready')
+  // The table fits a desktop screen: no sideways scrolling.
+  const table = rtms.locator('.rtm-qa-dash-table')
+  expect(await table.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
 
   const totals = page.getByLabel('QA totals')
   await expect(totals).toContainText('100%Pass rate')

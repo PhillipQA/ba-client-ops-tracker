@@ -2105,6 +2105,13 @@
   font-size: 11px;
   color: var(--rtm-muted);
   font-weight: 650;
+  white-space: normal;
+  vertical-align: bottom;
+}
+/* The release column wraps, so the RTM table fits a desktop screen without scrolling sideways. */
+.rtm-qa-dash .rtm-qa-dash-wrap {
+  min-width: 150px;
+  white-space: normal;
 }
 .rtm-qa-dash td small {
   display: block;
