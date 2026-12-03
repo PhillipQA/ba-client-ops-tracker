@@ -11,6 +11,14 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Trackers: checks for a QA ticket drafted by Jarvis
+- **No database update.** Uses the account's BA Assistant (Jarvis), as in the email window; nothing is saved until the tester uses the checks.
+- **Draft checks with Jarvis** in a QA ticket queue's Test view, once testing has started, for people who can use Jarvis (the AI module; a Viewer only with Ask AI) and edit the tracker. An optional note says what to focus on.
+- Jarvis gets the ticket's ID, title, type, description, build and environment, and is told to treat the ticket text as data, to use the ticket's own words and not invent features, and to ask instead (*Questions for the developer*) when the ticket leaves something out.
+- **Review**: every drafted check is ticked to start; untick what you don't want, then **Use these N checks** (replaces the checklist, shown as *Drafted by Jarvis*; asks first if checks already have results) or **Add to the current checks**.
+- At most 6 drafts a minute per person; Jarvis's own errors are never shown (they can carry account details).
+- [src/features/trackers/qaChecklistAi.ts](src/features/trackers/qaChecklistAi.ts), [server/trackers/tracker-qa-checklist.ts](server/trackers/tracker-qa-checklist.ts), [src/features/trackers/TrackerQaTest.tsx](src/features/trackers/TrackerQaTest.tsx).
+
 ### Requirements & Traceability: QA dashboard across RTMs and QA ticket queues
 - **No database update.** Reads what test cases, runs, releases, defects (schema v49, v50 when there) and QA ticket queues already keep. Before v50 the defect numbers show *Needs database update v50*.
 - **QA dashboard** button on the Requirements & Traceability list: one page for every RTM you can see (archived ones left out) and, with Trackers, every QA ticket queue, filtered by client and project.

@@ -58,6 +58,8 @@ type Props = {
   /** Loads the workspace again after the server changed tasks (boxes ticked in a connected Sheet). */
   onTasksChanged?: () => Promise<void>
   currentUserId?: string
+  /** Jarvis can draft checks in a QA ticket queue's Test view. */
+  canAskJarvis?: boolean
 }
 
 const remembered = rememberedTracker
@@ -554,6 +556,7 @@ export default function Trackers(props: Props) {
         onMoveTasks={props.onMoveTasks}
         onTasksChanged={props.onTasksChanged}
         currentUserId={props.currentUserId || ''}
+        canAskJarvis={props.canAskJarvis}
         startNote={createdNote}
         onListChanged={() => void load()}
         googleReturn={sheetReturn}

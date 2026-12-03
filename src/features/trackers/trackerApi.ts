@@ -1,4 +1,5 @@
 import type { QaTest } from './qaTickets'
+import type { DraftedChecklist } from './qaChecklistAi'
 import type { Mentionable, RowComment } from './trackerComments'
 import { requestJson, type HttpMethod } from '../../shared/http'
 import type { TimelineSettings } from './timelineModel'
@@ -139,6 +140,13 @@ export const trackerApi = {
     call<{ tests: QaTest[] }>('GET', `/${id}/rows/${rowId}/qa-tests`, undefined, signal),
   addQaTest: (id: string, rowId: string, test: unknown) =>
     call<{ test: QaTest }>('POST', `/${id}/rows/${rowId}/qa-tests`, { test }),
+  /** Checks for the ticket drafted by Jarvis; nothing is saved. */
+  qaChecklist: (
+    id: string,
+    rowId: string,
+    body: { note: string; build: string; environment: string },
+    signal?: AbortSignal,
+  ) => call<DraftedChecklist>('POST', `/${id}/rows/${rowId}/qa-checklist`, body, signal),
   update: (
     id: string,
     body: {
