@@ -254,7 +254,7 @@ export function stepsFromCells(stepsCell: string, expectedCell: string): TestCas
     action,
     expected: numberedExpected
       ? i < last
-        ? expected.at(i) || ''
+        ? expected[i] || ''
         : expected.slice(i).join('\n')
       : i === last
         ? expected.join('\n')
@@ -291,7 +291,7 @@ export function rowsToTestCases(
 ): { cases: Partial<TestCaseFields>[]; problems: string[] } {
   const cell = (row: string[], field: ImportField) => {
     const index = mapping[field]
-    return index >= 0 ? String(row.at(index) ?? '').trim() : ''
+    return index >= 0 ? String(row[index] ?? '').trim() : ''
   }
   const byCodeOrTitle = new Map<string, Requirement>()
   for (const r of matrix.requirements) {

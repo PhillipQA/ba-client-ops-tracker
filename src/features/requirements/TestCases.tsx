@@ -647,7 +647,7 @@ export function TestCaseImport({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [result, setResult] = useState<{ created: number; skipped: string[] } | null>(null)
-  const header = rows.at(0) || []
+  const header = rows[0] || []
   const parsed = mapping ? rowsToTestCases(rows, mapping, matrix) : { cases: [], problems: [] }
   const choose = async (picked?: File) => {
     if (!picked) return
@@ -657,7 +657,7 @@ export function TestCaseImport({
       const read = await readRtmImport(picked)
       if (read.length < 2) throw new Error('The file has no rows under its header row.')
       setRows(read)
-      setMapping(guessImportMapping(read.at(0) || []))
+      setMapping(guessImportMapping(read[0] || []))
       setFile(picked.name)
     } catch (e) {
       setError((e as Error).message)
@@ -669,7 +669,7 @@ export function TestCaseImport({
     setError('')
     try {
       const done = await tests.importMany(parsed.cases)
-      const skipped = done.skipped.map(s => `${parsed.cases.at(s.index)?.title || `Case ${s.index + 1}`}: ${s.reason}`)
+      const skipped = done.skipped.map(s => `${parsed.cases[s.index]?.title || `Case ${s.index + 1}`}: ${s.reason}`)
       setResult({ created: done.created, skipped })
       onDone(`${done.created} test case${done.created === 1 ? '' : 's'} imported.`)
     } catch (e) {
