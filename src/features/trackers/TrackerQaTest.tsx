@@ -604,7 +604,7 @@ function CommentBox({
 }) {
   const [copied, setCopied] = useState(false)
   return (
-    <label className="trk-qa-comment">
+    <div className="trk-qa-comment">
       <span>
         Comment for the ticket
         <button
@@ -617,8 +617,14 @@ function CommentBox({
           <ClipboardCopy size={14} aria-hidden="true" /> {copied ? 'Copied' : 'Copy'}
         </button>
       </span>
-      <textarea rows={4} value={value} readOnly={readOnly} onChange={e => onChange?.(e.target.value)} />
-    </label>
+      <textarea
+        aria-label="Comment for the ticket"
+        rows={4}
+        value={value}
+        readOnly={readOnly}
+        onChange={e => onChange?.(e.target.value)}
+      />
+    </div>
   )
 }
 
