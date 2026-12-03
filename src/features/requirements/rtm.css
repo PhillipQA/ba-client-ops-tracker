@@ -1776,7 +1776,7 @@
     padding: 18px;
   }
 }
-.rtm-dialog .rtm-suggest-mode input[type='radio'] {
+.rtm-dialog .rtm-suggest-mode input[type="radio"] {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
