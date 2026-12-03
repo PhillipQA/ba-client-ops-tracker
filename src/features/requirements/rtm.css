@@ -1679,6 +1679,152 @@
   gap: 5px;
 }
 
+/* Release readiness (RTM for QA, phase 4) */
+.rtm-release {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.rtm-release-verdict {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--rtm-border);
+}
+.rtm-release-verdict h3 {
+  margin: 0 0 4px;
+}
+.rtm-release-verdict p {
+  margin: 0;
+  color: var(--rtm-muted);
+  font-size: 13px;
+}
+.rtm-release-verdict.ready {
+  border-color: #3f9c69;
+  color: #6fcf97;
+}
+.rtm-release-verdict.not-ready {
+  border-color: #c9564c;
+  color: #f08a80;
+}
+.rtm-release-verdict h3 {
+  color: var(--rtm-ink);
+}
+.rtm-release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.rtm-release ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rtm-release-grid li,
+.rtm-release-signoff li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12.5px;
+}
+.rtm-release-grid small,
+.rtm-release-signoff small,
+.rtm-release-criteria small {
+  color: var(--rtm-muted);
+}
+.rtm-release-grid details {
+  margin-bottom: 8px;
+}
+.rtm-release-grid summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 13px;
+}
+.rtm-release-grid details ul {
+  margin-top: 6px;
+}
+.rtm-release-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.rtm-release-head h3 {
+  margin: 0;
+}
+.rtm-release-criteria li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.rtm-release-criteria li.met svg {
+  color: #3f9c69;
+}
+.rtm-release-criteria li.unmet svg {
+  color: #c9564c;
+}
+.rtm-release-criteria li small {
+  margin-left: auto;
+}
+.rtm-release-edit {
+  display: grid;
+  gap: 8px;
+}
+.rtm-release-edit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rtm-release-edit-row input[type="number"] {
+  width: 90px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--rtm-border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--rtm-ink);
+}
+.rtm-release-decide {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.rtm-release-decide button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rtm-release-signoff li p {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .rtm-release,
+  .rtm-release * {
+    visibility: visible;
+  }
+  .rtm-release {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    color: #000;
+  }
+  .rtm-release-noprint {
+    display: none !important;
+  }
+}
 /* Suggest test cases with AI (RTM for QA, phase 5) */
 .rtm-suggest {
   display: grid;
