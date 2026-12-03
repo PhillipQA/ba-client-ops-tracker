@@ -3,6 +3,7 @@ import type { Express, Request, Response, NextFunction } from 'express'
 import { decryptSecret, encryptSecret, IntegrationError } from './tenant-integrations'
 import { archivedWorkReason, LifecycleError } from '../../src/features/tasks/lifecycle'
 import { attachmentContentType, attachmentDisposition } from './gmail-content'
+import { domainEditPermission, shareSheetWithDomains, sheetEditorDomains } from './sheet-sharing'
 import { visibleTask, visibleTaskIds } from '../services/visibility'
 
 /**
@@ -271,6 +272,14 @@ export function driveClient(token: string) {
         },
       )
     },
+    /** Lets everyone at a Google Workspace domain edit a file with its link; it is not listed in their Drive search. */
+    async shareWithDomain(id: string, domain: string) {
+      await call(`${DRIVE}/files/${encodeURIComponent(id)}/permissions?fields=id&supportsAllDrives=true`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(domainEditPermission(domain)),
+      })
+    },
     async upload(parentId: string, name: string, mimeType: string, file: Buffer) {
       const { response } = await call(`${UPLOAD}/files?uploadType=resumable&fields=id&supportsAllDrives=true`, {
         method: 'POST',
@@ -348,7 +357,8 @@ export type DriveFiler = {
   /** Moves a file the app put in Drive to the trash. */
   trash?: (tenantId: string, fileId: string) => Promise<void>
   /** An empty Google Sheet in the account Drive, under Client / Project, that the editor can fill. */
-  sheet?: (job: SheetJob) => Promise<{ spreadsheetId: string; path: string[] }>
+  /** `editorDomains`: the email domains whose people can edit it (see sheet-sharing). */
+  sheet?: (job: SheetJob) => Promise<{ spreadsheetId: string; path: string[]; editorDomains?: string[] }>
 }
 
 type Deps = {
@@ -983,7 +993,10 @@ export function registerDrive(app: Express, deps: Deps) {
       })
     }),
   )
-  /** A tracker's new Google Sheet in the account Drive, owned by the Drive's account and shared with its maker. */
+  /**
+   * A tracker's new Google Sheet in the account Drive, owned by the Drive's account and editable by its maker and by
+   * everyone at the company's email domains (see sheet-sharing).
+   */
   const sheetInDrive = async (job: SheetJob) => {
     const { tenantId } = job
     const state = (await deps.load(tenantId)).data
@@ -1000,7 +1013,9 @@ export function registerDrive(app: Express, deps: Deps) {
     // The Drive's own account already owns it; anyone else is made an editor so their Google account can sync it.
     if (job.editorEmail && job.editorEmail.toLowerCase() !== String(row.drive_email || '').toLowerCase())
       await drive.shareWith(spreadsheetId, job.editorEmail)
-    return { spreadsheetId, path: [DRIVE_ROOT_NAME, ...steps.map(step => step.name)] }
+    // Everyone at the company's email domains can edit it too (SHEET_EDITOR_DOMAINS: iripple.com and iripple.net).
+    const { shared } = await shareSheetWithDomains(drive, spreadsheetId, sheetEditorDomains())
+    return { spreadsheetId, path: [DRIVE_ROOT_NAME, ...steps.map(step => step.name)], editorDomains: shared }
   }
   /** The account Drive, ready to use: its client, and the root folder (made again if it was deleted). */
   const openDrive = async (tenantId: string) => {

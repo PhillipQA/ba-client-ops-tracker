@@ -27,6 +27,15 @@ Released with pull request #110.
   - A document already fully signed when tracked does not send a "Signature complete" notification.
 - Server: `GET /api/dochub/untracked` (the account's DocHub list, read at most every 2 minutes, without documents already tracked), `GET /api/dochub/untracked/:documentId` (preview) and `POST /api/dochub/track`. `POST /api/dochub/prepare` takes the **Other** type and a `newTask` to make first; a retry of the same request makes no second task or document ([server/integrations/dochub.ts](server/integrations/dochub.ts), [src/features/work-hub/WorkHubDocHub.tsx](src/features/work-hub/WorkHubDocHub.tsx)).
 
+### New tracker Sheets are editable by everyone at the company
+- **No database update.**
+- **Who can edit:** a Google Sheet made from a tracker (**Create Google Sheet**) in the account Google Drive is no longer limited to the person who made it. Anyone with an **@iripple.com** or **@iripple.net** email can edit it, using its link (it is not listed in their Drive search).
+- **Domains are a setting:** server setting `SHEET_EDITOR_DOMAINS` (comma-separated). Set it empty to go back to the maker only.
+- **If Google refuses a domain** (not a Google Workspace domain, or sharing outside the organisation is blocked), the Sheet is still made, the refusal is logged, and the message only names the domains that were shared.
+- **Not covered:**
+  - Sheets made before this release. Share them from Google Sheets.
+  - Sheets made in a person's own Drive (when no account Drive is connected): the app may not change their sharing.
+
 ### Starting a subtask sets its dates
 - **No database update.**
 - When a **subtask** is set to **In Progress** or **Ongoing** (any status with that name, never a closed one), its **follow-up becomes today** and its **due date the next working day**. Friday, Saturday and Sunday give Monday.

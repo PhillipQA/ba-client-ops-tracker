@@ -162,6 +162,7 @@ Locally they go in `.env.local` (see [.env.example](.env.example)); on Northflan
 | `SESSION_IDLE_TIMEOUT_MINUTES` | no | Sign-out after this many idle minutes (default 120). Sessions also end 8 hours after sign-in. |
 | `TASKS_SOURCE` | no | Where tasks are kept: `tables` (default; the tasks and inquiries tables, needs schema v46) or `snapshot` (inside the workspace snapshot, as before Phase 4C). Set `snapshot` before rolling back to an older build, and save once. |
 | `FOLLOW_UP_TIME_ZONE` | no | Time zone for business dates (default `Asia/Manila`). |
+| `SHEET_EDITOR_DOMAINS` | no | Email domains whose people can edit the tracker Google Sheets the app makes in the account Drive, comma-separated (default `iripple.com,iripple.net`). Empty: only the person who made the Sheet. |
 | `SMTP_*` | no | Email for **Forgot password**; see [password recovery](docs/setup/password-recovery.md). |
 | `SEEDS_API_TOKEN` | for Seeds | The Seeds application token from a SEEDS Admin. Server only: never in the browser, Git, logs or screenshots. See [Seeds setup](docs/setup/seeds.md). |
 | `SEEDS_API_URL` | no | The Seeds API address (default `https://seeds.iripple.com/api/v1`). |
