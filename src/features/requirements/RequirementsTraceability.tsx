@@ -40,6 +40,8 @@ import {
 import { downloadRtmTemplate, exportRtm, readRtmImport, importRequirements } from './rtm-export'
 import './rtm.css'
 import RtmAiImport from './RtmAiImport'
+import { RequirementTestCases, TestCaseEditor, TestCaseImport, TestCasesTab, useRtmTestCases } from './TestCases'
+import { testCaseCoverage } from './testCases'
 import ClientSelect from '../../shared/ui/SearchSelect'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
 
@@ -369,6 +371,7 @@ function StageEditor({
   onSave,
   onOpenTask,
   onClose,
+  testCases,
 }: {
   matrix: RtmMatrix
   req: Requirement
@@ -380,6 +383,8 @@ function StageEditor({
   onSave: (phase: RtmPhase, items: WorkItem[]) => Promise<void>
   onOpenTask?: (id: string) => void
   onClose: () => void
+  /** The requirement's test cases, shown in its Testing stage. */
+  testCases?: ReactNode
 }) {
   const current = stageResult(store, matrix, req, stage),
     [phase, setPhase] = useState(req.phases[stage]),
@@ -513,6 +518,7 @@ function StageEditor({
               ))}
           </details>
         )}
+        {testCases}
         <h3>Linked work</h3>
         <p className="rtm-hint">
           Only work for this client and project is available. With subtasks included, completion counts the subtasks
@@ -701,7 +707,7 @@ export default function RequirementsTraceability({
     [owner, setOwner] = useState(''),
     [approval, setApproval] = useState(''),
     [attention, setAttention] = useState(false)
-  const [tab, setTab] = useState<'matrix' | 'coverage' | 'impact' | 'history'>('matrix'),
+  const [tab, setTab] = useState<'matrix' | 'tests' | 'coverage' | 'impact' | 'history'>('matrix'),
     [rowQuery, setRowQuery] = useState(''),
     [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [historyLimit, setHistoryLimit] = useState(100)
@@ -714,9 +720,14 @@ export default function RequirementsTraceability({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('')
+  const [caseEditor, setCaseEditor] = useState<{ id?: string; requirementId?: string } | null>(null),
+    [caseImport, setCaseImport] = useState(false)
   const importInput = useRef<HTMLInputElement>(null),
     matrices = store.rtms || [],
     matrix = matrices.find(m => m.id === matrixId)
+  // The open RTM's test cases live in their own table; they load when the RTM opens.
+  const tests = useRtmTestCases(matrix?.id)
+  const caseCoverage = matrix && tests.ready ? testCaseCoverage(matrix, tests.cases) : null
   const writable = Boolean(canEdit && matrix && matrix.status !== 'Archived' && !archivedWorkReason(store, matrix))
   const attentionCount = (m: RtmMatrix) => m.requirements.filter(r => requirementAttention(store, m, r).length).length
   const visible = matrices.filter(m => {
@@ -1079,6 +1090,17 @@ export default function RequirementsTraceability({
               <strong>{matrix.requirements.length}</strong>
               <span>Requirements</span>
             </div>
+            <div>
+              <strong>{caseCoverage ? `${caseCoverage.covered}/${caseCoverage.checked}` : '—'}</strong>
+              <span>Test cases</span>
+              <small>
+                {caseCoverage
+                  ? `${caseCoverage.active} active · requirements with a case`
+                  : tests.error
+                    ? 'Not available'
+                    : 'Loading test cases…'}
+              </small>
+            </div>
             {matrixCoverage(store, matrix).map(c => (
               <div key={c.stage}>
                 <strong>{c.total ? `${c.percent}%` : '—'}</strong>
@@ -1090,13 +1112,18 @@ export default function RequirementsTraceability({
             ))}
           </div>
           <nav className="rtm-tabs" aria-label="RTM views">
-            {(['matrix', 'coverage', 'impact', 'history'] as const).map(t => (
+            {(['matrix', 'tests', 'coverage', 'impact', 'history'] as const).map(t => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
                 {
-                  { matrix: 'RTM matrix', coverage: 'Coverage', impact: 'Change impact', history: 'Activity history' }[
-                    t
-                  ]
+                  {
+                    matrix: 'RTM matrix',
+                    tests: 'Test cases',
+                    coverage: 'Coverage',
+                    impact: 'Change impact',
+                    history: 'Activity history',
+                  }[t]
                 }
+                {t === 'tests' && caseCoverage && <span>{caseCoverage.active}</span>}
                 {t === 'impact' && matrix.requirements.some(r => r.needsReview) && (
                   <span>{matrix.requirements.filter(r => r.needsReview).length}</span>
                 )}
@@ -1318,6 +1345,15 @@ export default function RequirementsTraceability({
               </p>
             </>
           )}
+          {tab === 'tests' && (
+            <TestCasesTab
+              matrix={matrix}
+              tests={tests}
+              writable={writable}
+              onOpen={setCaseEditor}
+              onImport={() => setCaseImport(true)}
+            />
+          )}
           {tab === 'coverage' && (
             <div className="panel rtm-insights">
               <h3>Traceability gaps</h3>
@@ -1353,6 +1389,23 @@ export default function RequirementsTraceability({
                   No coverage gaps found
                   {matrix.requirements.length ? '.' : ' — add requirements to start tracking coverage.'}
                 </p>
+              )}
+              {caseCoverage && caseCoverage.uncovered.length > 0 && (
+                <article>
+                  <strong>
+                    {`${caseCoverage.uncovered.length} requirement${caseCoverage.uncovered.length === 1 ? '' : 's'} without a test case`}
+                  </strong>
+                  <ul>
+                    {caseCoverage.uncovered.map(r => (
+                      <li key={r.id}>
+                        {r.code} — {r.title}
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="secondary compact" onClick={() => setTab('tests')}>
+                    Open test cases
+                  </button>
+                </article>
               )}
             </div>
           )}
@@ -1453,6 +1506,34 @@ export default function RequirementsTraceability({
           }}
         />
       )}
+      {matrix && caseEditor && (
+        <TestCaseEditor
+          key={caseEditor.id || `new:${caseEditor.requirementId || ''}`}
+          matrix={matrix}
+          store={store}
+          tests={tests}
+          value={tests.cases.find(c => c.id === caseEditor.id)}
+          requirementId={caseEditor.requirementId}
+          writable={writable}
+          onClose={() => setCaseEditor(null)}
+          onSaved={message => {
+            setNotice(message)
+            setError('')
+          }}
+        />
+      )}
+      {matrix && caseImport && writable && (
+        <TestCaseImport
+          key={matrix.id}
+          matrix={matrix}
+          tests={tests}
+          onClose={() => setCaseImport(false)}
+          onDone={message => {
+            setNotice(message)
+            setError('')
+          }}
+        />
+      )}
       {matrix && aiImport && writable && (
         <RtmAiImport
           key={matrix.id}
@@ -1492,6 +1573,20 @@ export default function RequirementsTraceability({
           canOverride={canOverride}
           onOpenTask={onOpenTask}
           onClose={() => setStageEditor(null)}
+          testCases={
+            stageEditor.stage === 'testing' ? (
+              <RequirementTestCases
+                matrix={matrix}
+                requirementId={stageReq.id}
+                tests={tests}
+                writable={writable}
+                onOpen={editor => {
+                  setStageEditor(null)
+                  setCaseEditor(editor)
+                }}
+              />
+            ) : undefined
+          }
           onSave={async (phase, items) => {
             const next = {
               ...matrix,
