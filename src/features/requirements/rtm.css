@@ -1758,3 +1758,21 @@
   color: var(--rtm-muted);
   font-size: 12px;
 }
+.rtm-dialog > .rtm-suggest {
+  padding: 22px 24px;
+}
+.rtm-dialog > .rtm-suggest > .rtm-dialog-actions {
+  margin: 0;
+}
+.rtm-dialog > .rtm-suggest .rtm-insights ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.rtm-dialog > .rtm-suggest .rtm-insights {
+  padding: 12px 14px;
+}
+@media (max-width: 760px) {
+  .rtm-dialog > .rtm-suggest {
+    padding: 18px;
+  }
+}
