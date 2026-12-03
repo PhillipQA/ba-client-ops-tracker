@@ -21,9 +21,11 @@ import {
   type RtmTestCase,
   type TestCaseFields,
 } from './testCases'
+import { CASE_RESULTS, type ResultLine } from './testRuns'
 
 const API = '/api/requirements/test-cases'
-async function request(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
+/** A JSON request to the app's server; the server's error message when it refuses. */
+export async function request(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
   const response = await fetch(url, {
     signal,
     method,
@@ -85,23 +87,26 @@ export function useRtmTestCases(matrixId: string | undefined) {
 }
 export type TestCaseStore = ReturnType<typeof useRtmTestCases>
 
-function Modal({
+export function Modal({
   title,
   onClose,
   busy,
   children,
+  className = '',
 }: {
   title: string
   onClose: () => void
   busy: boolean
   children: ReactNode
+  /** Another class for the dialog, such as a wider one. */
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useModalDialog(ref)
   return (
     <dialog
       ref={ref}
-      className="rtm-dialog rtm-case-dialog"
+      className={`rtm-dialog rtm-case-dialog ${className}`.trim()}
       aria-label={title}
       onCancel={e => {
         e.preventDefault()
@@ -118,7 +123,7 @@ function Modal({
     </dialog>
   )
 }
-const statusClass = (value: string) => `rtm-status rtm-status-${value.toLowerCase().replace(/[^a-z]+/g, '-')}`
+export const statusClass = (value: string) => `rtm-status rtm-status-${value.toLowerCase().replace(/[^a-z]+/g, '-')}`
 const codesOf = (matrix: RtmMatrix, ids: string[]) =>
   ids
     .map(id => matrix.requirements.find(r => r.id === id)?.code)
@@ -132,18 +137,22 @@ export function TestCasesTab({
   writable,
   onOpen,
   onImport,
+  latest,
 }: {
   matrix: RtmMatrix
   tests: TestCaseStore
   writable: boolean
   onOpen: (editor: { id?: string; requirementId?: string }) => void
   onImport: () => void
+  /** Each case's latest finished result in a test run, by case id (when test runs are available). */
+  latest?: Record<string, ResultLine>
 }) {
   const [query, setQuery] = useState(''),
     [requirement, setRequirement] = useState(''),
     [type, setType] = useState(''),
     [priority, setPriority] = useState(''),
-    [status, setStatus] = useState('active')
+    [status, setStatus] = useState('active'),
+    [result, setResult] = useState('')
   const ordered = useMemo(() => orderedRequirements(matrix.requirements), [matrix.requirements])
   const shown = tests.cases.filter(item => {
     const term = query.trim().toLowerCase()
@@ -155,7 +164,8 @@ export function TestCasesTab({
           : casesForRequirement(matrix, requirement, [item]).length > 0)) &&
       (!type || item.type === type) &&
       (!priority || item.priority === priority) &&
-      (status === 'all' ? true : status === 'active' ? item.status !== 'Retired' : item.status === status)
+      (status === 'all' ? true : status === 'active' ? item.status !== 'Retired' : item.status === status) &&
+      (!result || (latest?.[item.id]?.status || 'Not run') === result)
     )
   })
   const coverage = testCaseCoverage(matrix, tests.cases)
@@ -227,6 +237,16 @@ export function TestCasesTab({
           ))}
           <option value="all">All, retired too</option>
         </select>
+        {latest && (
+          <select value={result} onChange={e => setResult(e.target.value)} aria-label="Latest result">
+            <option value="">Any latest result</option>
+            {CASE_RESULTS.filter(r => r !== 'In progress').map(r => (
+              <option key={r} value={r}>
+                {r === 'Not run' ? 'Never run' : r}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="rtm-case-count">
           {tests.ready
             ? `${coverage.covered} of ${coverage.checked} requirements have a test case · ${coverage.active} active cases`
@@ -244,6 +264,7 @@ export function TestCasesTab({
               <th>Priority</th>
               <th>Steps</th>
               <th>Status</th>
+              {latest && <th>Latest result</th>}
               <th>Updated</th>
             </tr>
           </thead>
@@ -263,6 +284,11 @@ export function TestCasesTab({
                 <td>
                   <span className={statusClass(item.status)}>{item.status}</span>
                 </td>
+                {latest && (
+                  <td>
+                    <LatestResult line={latest[item.id]} />
+                  </td>
+                )}
                 <td className="rtm-case-muted">
                   {item.updatedByName} · {new Date(item.updatedAt).toLocaleDateString()}
                 </td>
@@ -335,6 +361,7 @@ export function TestCaseEditor({
   writable,
   onClose,
   onSaved,
+  history,
 }: {
   matrix: RtmMatrix
   store: RtmStore
@@ -344,6 +371,8 @@ export function TestCaseEditor({
   writable: boolean
   onClose: () => void
   onSaved: (message: string) => void
+  /** The case's results across test runs (TestRuns.tsx CaseRunHistory), for a saved case. */
+  history?: ReactNode
 }) {
   const [fields, setFields] = useState<TestCaseFields>(() =>
     value
@@ -400,7 +429,13 @@ export function TestCaseEditor({
     }
   }
   const remove = async () => {
-    if (!value || busy || !window.confirm(`Delete ${value.code}? This can't be undone. Retire it to keep it on file.`))
+    if (
+      !value ||
+      busy ||
+      !window.confirm(
+        `Delete ${value.code}? Its results in test runs are deleted too, and this can't be undone. Retire it to keep it and its results on file.`,
+      )
+    )
       return
     setBusy(true)
     setError('')
@@ -600,6 +635,7 @@ export function TestCaseEditor({
             </p>
           )}
         </fieldset>
+        {history}
         {error && (
           <p className="rtm-error" role="alert">
             {error}
@@ -800,12 +836,14 @@ export function RequirementTestCases({
   tests,
   writable,
   onOpen,
+  latest,
 }: {
   matrix: RtmMatrix
   requirementId: string
   tests: TestCaseStore
   writable: boolean
   onOpen: (editor: { id?: string; requirementId?: string }) => void
+  latest?: Record<string, ResultLine>
 }) {
   const cases = casesForRequirement(matrix, requirementId, tests.cases)
   return (
@@ -828,10 +866,27 @@ export function RequirementTestCases({
             <button type="button" className="rtm-text-button" onClick={() => onOpen({ id: item.id })}>
               {item.code} · {item.title}
             </button>
-            <span className={statusClass(item.status)}>{item.status}</span>
+            {latest ? (
+              <LatestResult line={latest[item.id]} />
+            ) : (
+              <span className={statusClass(item.status)}>{item.status}</span>
+            )}
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/** A case's latest result in a test run, or "Never run". */
+export function LatestResult({ line }: { line?: Pick<ResultLine, 'status' | 'executedAt' | 'by'> }) {
+  if (!line) return <span className="rtm-case-muted">Never run</span>
+  return (
+    <span
+      className={statusClass(line.status)}
+      title={`${line.by || 'Someone'} · ${line.executedAt ? new Date(line.executedAt).toLocaleString() : ''}`}
+    >
+      {line.status}
+    </span>
   )
 }

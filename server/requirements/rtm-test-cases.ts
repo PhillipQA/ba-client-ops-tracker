@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Express, Request, RequestHandler, Response } from 'express'
-import { scopeFor } from '../../src/shared/access'
-import { archivedWorkReason } from '../../src/features/tasks/lifecycle'
-import type { RtmMatrix } from '../../src/features/requirements/rtm'
+import type { Express } from 'express'
 import {
   cleanTestCase,
   nextTestCaseCode,
@@ -11,106 +8,29 @@ import {
   TestCaseError,
   type RtmTestCase,
 } from '../../src/features/requirements/testCases'
+import { rtmRouteKit, type RtmRouteDeps, type RtmUser } from './rtm-routes'
 
 /**
  * RTM test cases (Requirements & Traceability › Test cases). Each test case is a row of tenant_test_cases (schema
- * v48), under one RTM. Who may see or change them follows the RTM: the Requirements page, and the RTM's client or
- * project for people with per-person visibility. Changing them also needs edit rights on that page and an RTM that is
- * not archived (nor on a closed client or project).
+ * v48), under one RTM. Who may see or change them follows the RTM (see rtm-routes).
  */
-type Deps = {
-  db: any
-  requireAuth: RequestHandler
-  requireTenant: RequestHandler
-  load: (tenantId: string) => Promise<{ data: any }>
-  now?: () => Date
-}
-type User = {
-  id: string
-  name?: string
-  username?: string
-  role: string
-  organizationId: string
-  modules?: string[]
-  editModules?: string[]
-  accountType?: string
-}
+type User = RtmUser
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MISSING_TABLE =
   'Test cases need database update schema v48. Ask whoever manages the database to run database/migrations/schema-v48-rtm-test-cases.sql.'
 
-export function registerRtmTestCaseRoutes(app: Express, deps: Deps) {
+export function registerRtmTestCaseRoutes(app: Express, deps: RtmRouteDeps) {
   const { db } = deps
-  const now = () => (deps.now ? deps.now() : new Date()).toISOString()
-  const who = (req: Request) => (req as any).authUser as User
-  const name = (user: User) =>
-    String(user.name || user.username || 'User')
-      .trim()
-      .slice(0, 120) || 'User'
-  const guard: RequestHandler = (req, res, next) => {
-    const user = (req as any).authUser as User | undefined
-    if (!db) return void res.status(503).json({ error: 'Database is not configured.' })
-    if (!user?.organizationId || user.accountType === 'platform' || !user.modules?.includes('requirements'))
-      return void res.status(403).json({ error: 'Requirements & Traceability access is required.' })
-    res.setHeader('Cache-Control', 'no-store')
-    next()
-  }
-  const scope = [deps.requireAuth, deps.requireTenant, guard]
-  const canWrite = (user: User) =>
-    user.role !== 'Viewer' && (!Array.isArray(user.editModules) || user.editModules.includes('requirements'))
+  const { now, who, name, scope, canWrite, route, locked, matrixFor } = rtmRouteKit(
+    deps,
+    'Test cases are unavailable right now. Try again in a moment.',
+  )
   const check = (error: any) => {
     if (!error) return
     if (error.code === '42P01') throw new TestCaseError(MISSING_TABLE, 503)
     if (error.code === '23505') throw new TestCaseError('That test case ID is already used in this RTM.', 409)
     throw new TestCaseError('Test cases are unavailable right now. Try again in a moment.', 503)
-  }
-  const route =
-    (handler: (req: Request, res: Response) => Promise<void>): RequestHandler =>
-    async (req, res) => {
-      try {
-        await handler(req, res)
-      } catch (error) {
-        if (error instanceof TestCaseError) return void res.status(error.status).json({ error: error.message })
-        res.status(500).json({ error: 'Test cases are unavailable right now. Try again in a moment.' })
-      }
-    }
-  // One change at a time per RTM in this server, so two new cases never get the same TC-number.
-  const queues = new Map<string, Promise<unknown>>()
-  const locked = <T>(key: string, work: () => Promise<T>) => {
-    const run = (queues.get(key) || Promise.resolve()).catch(() => undefined).then(work)
-    queues.set(key, run)
-    return run.finally(() => {
-      if (queues.get(key) === run) queues.delete(key)
-    })
-  }
-
-  /** The RTM, if this person may see it (or change it, for 'write'); "not found" otherwise, so ids reveal nothing. */
-  async function matrixFor(user: User, matrixId: unknown, mode: 'read' | 'write') {
-    if (typeof matrixId !== 'string' || !matrixId || matrixId.length > 100) throw new TestCaseError('Select an RTM.')
-    const { data } = await deps.load(user.organizationId)
-    const matrix = (Array.isArray(data?.rtms) ? data.rtms : []).find((m: RtmMatrix) => m?.id === matrixId) as
-      | RtmMatrix
-      | undefined
-    if (!matrix) throw new TestCaseError('RTM not found. It may have been deleted.', 404)
-    const access = scopeFor(data, user.id)
-    const visible =
-      access.all || access.fullClients.has(String(matrix.clientId)) || access.fullProjects.has(String(matrix.projectId))
-    if (!visible) throw new TestCaseError('RTM not found. It may have been deleted.', 404)
-    if (mode === 'write') {
-      const writable =
-        access.all ||
-        access.writeClients.has(String(matrix.clientId)) ||
-        access.writeProjects.has(String(matrix.projectId))
-      if (!canWrite(user) || !writable) throw new TestCaseError('You can view this RTM but not change it.', 403)
-      if (matrix.status === 'Archived')
-        throw new TestCaseError('Archived RTM. Activate it to change its test cases.', 409)
-      const reason = archivedWorkReason(data, matrix)
-      if (reason) throw new TestCaseError(reason, 409)
-      const owners = new Set((Array.isArray(data?.accounts) ? data.accounts : []).map((a: any) => String(a?.id)))
-      return { matrix, owners }
-    }
-    return { matrix, owners: new Set<string>() }
   }
   async function casesOf(user: User, matrixId: string) {
     const r = await db
@@ -153,7 +73,7 @@ export function registerRtmTestCaseRoutes(app: Express, deps: Deps) {
     ...scope,
     route(async (req, res) => {
       const user = who(req)
-      const { matrix, owners } = await matrixFor(user, req.body?.matrixId, 'write')
+      const { matrix, people: owners } = await matrixFor(user, req.body?.matrixId, 'write')
       const fields = cleanTestCase(req.body?.testCase, matrix)
       owner(fields.ownerId, owners)
       const saved = await locked(`${user.organizationId}:${matrix.id}`, async () => {
@@ -197,7 +117,7 @@ export function registerRtmTestCaseRoutes(app: Express, deps: Deps) {
     route(async (req, res) => {
       const user = who(req)
       const row = await one(user, String(req.params.id))
-      const { matrix, owners } = await matrixFor(user, row.matrix_id, 'write')
+      const { matrix, people: owners } = await matrixFor(user, row.matrix_id, 'write')
       const fields = cleanTestCase(req.body?.testCase, matrix)
       owner(fields.ownerId, owners)
       const saved = await locked(`${user.organizationId}:${matrix.id}`, async () => {
