@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Archive,
   ExternalLink,
+  BarChart3,
 } from 'lucide-react'
 import { archivedWorkReason, isClosedProject, stableRecord, workContext } from '../tasks/lifecycle'
 import type { WorkItem } from '../../shared/types'
@@ -47,6 +48,7 @@ import { CaseRunHistory, TestRunsTab, useRtmTestRuns, useRtmVerdicts, verdictSum
 import { DefectEditor, DefectsTab, RequirementDefects, useRtmDefects, type DefectEditorState } from './Defects'
 import { isOpenDefect } from './defects'
 import { ReleaseReadinessTab } from './ReleaseReadiness'
+import { QaDashboard } from './QaDashboard'
 import { TestCaseSuggest } from './TestCaseSuggest'
 import { testCaseCoverage } from './testCases'
 import ClientSelect from '../../shared/ui/SearchSelect'
@@ -724,7 +726,8 @@ export default function RequirementsTraceability({
     [status, setStatus] = useState(''),
     [owner, setOwner] = useState(''),
     [approval, setApproval] = useState(''),
-    [attention, setAttention] = useState(false)
+    [attention, setAttention] = useState(false),
+    [dashboard, setDashboard] = useState(false)
   const [tab, setTab] = useState<
       'matrix' | 'tests' | 'runs' | 'defects' | 'release' | 'coverage' | 'impact' | 'history'
     >('matrix'),
@@ -843,7 +846,17 @@ export default function RequirementsTraceability({
           {notice}
         </div>
       )}
-      {!matrix ? (
+      {!matrix && dashboard ? (
+        <QaDashboard
+          store={store}
+          context={context}
+          onBack={() => setDashboard(false)}
+          onOpenRtm={id => {
+            setDashboard(false)
+            openMatrix(id)
+          }}
+        />
+      ) : !matrix ? (
         <>
           <div className="rtm-page-heading">
             <div>
@@ -853,12 +866,18 @@ export default function RequirementsTraceability({
                 Follow requirements from documentation to approval, with progress from the work your team already does.
               </p>
             </div>
-            {canEdit && !frozenContext && (
-              <button className="primary" onClick={() => setMatrixEditor('new')}>
-                <Plus size={17} />
-                Create RTM
+            <div className="rtm-heading-actions">
+              <button className="secondary" onClick={() => setDashboard(true)}>
+                <BarChart3 size={17} />
+                QA dashboard
               </button>
-            )}
+              {canEdit && !frozenContext && (
+                <button className="primary" onClick={() => setMatrixEditor('new')}>
+                  <Plus size={17} />
+                  Create RTM
+                </button>
+              )}
+            </div>
           </div>
           <div className="rtm-filters panel">
             <label className="rtm-search">

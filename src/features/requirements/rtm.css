@@ -1933,3 +1933,220 @@
 .rtm-dialog .rtm-suggest-mode label {
   font-weight: 400;
 }
+
+/* QA dashboard (across RTMs and QA ticket queues) */
+.rtm-qa-dash {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.rtm-qa-dash .rtm-coverage-strip {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.rtm-qa-dash .rtm-filters {
+  align-items: end;
+}
+.rtm-qa-dash-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rtm-qa-dash-section h3 {
+  margin: 0;
+}
+.rtm-qa-dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+}
+.rtm-qa-dash-legend {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--rtm-ink);
+}
+.rtm-qa-dash-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rtm-qa-dash-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+/* Status colours as on test runs; failed is hatched so it is told from passed without colour. */
+.rtm-qa-dash-swatch.passed,
+.rtm-qa-dash-stack .passed {
+  background: #3f9c69;
+}
+.rtm-qa-dash-swatch.failed,
+.rtm-qa-dash-stack .failed {
+  background: repeating-linear-gradient(135deg, #c9564c 0 3px, #8f342d 3px 5px);
+}
+.rtm-qa-dash-swatch.blocked,
+.rtm-qa-dash-stack .blocked {
+  background: #d29a32;
+}
+.rtm-qa-dash-chart {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 6px;
+  height: 170px;
+  padding-top: 8px;
+  margin-bottom: 20px;
+}
+.rtm-qa-dash-day {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  border-bottom: 1px solid var(--rtm-border);
+}
+.rtm-qa-dash-bar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  outline: none;
+}
+.rtm-qa-dash-day:hover .rtm-qa-dash-bar,
+.rtm-qa-dash-bar:focus-visible {
+  background: color-mix(in srgb, var(--rtm-border) 35%, transparent);
+  border-radius: 6px 6px 0 0;
+}
+.rtm-qa-dash-bar:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent, #4f7cff);
+}
+.rtm-qa-dash-day small {
+  position: absolute;
+  bottom: -18px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  color: var(--rtm-muted);
+  white-space: nowrap;
+}
+.rtm-qa-dash-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-height: 0;
+  margin: 0 18%;
+}
+.rtm-qa-dash-stack span {
+  flex-basis: 0;
+  min-height: 3px;
+}
+.rtm-qa-dash-stack span:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.rtm-qa-dash-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  gap: 3px;
+  min-width: 120px;
+  padding: 8px 10px;
+  border: 1px solid var(--rtm-border);
+  border-radius: 8px;
+  background: var(--panel, #fff);
+  color: var(--rtm-ink);
+  font-size: 12px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  pointer-events: none;
+}
+.rtm-qa-dash-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rtm-qa-dash-data {
+  margin-top: 18px;
+  font-size: 12px;
+}
+.rtm-qa-dash-data summary {
+  cursor: pointer;
+  color: var(--rtm-muted);
+}
+.rtm-qa-dash-table {
+  overflow-x: auto;
+}
+.rtm-qa-dash table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.rtm-qa-dash th,
+.rtm-qa-dash td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rtm-border);
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.rtm-qa-dash th {
+  font-size: 11px;
+  color: var(--rtm-muted);
+  font-weight: 650;
+}
+.rtm-qa-dash td small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--rtm-muted);
+}
+.rtm-qa-dash .rtm-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.rtm-qa-dash-bad {
+  color: #e0675d;
+  font-weight: 700;
+}
+.rtm-qa-dash-warn {
+  color: #d29a32;
+  font-weight: 700;
+}
+.rtm-qa-dash-release {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.rtm-qa-dash-release small {
+  flex-basis: 100%;
+}
+.rtm-qa-dash-release.ready svg {
+  color: #3f9c69;
+}
+.rtm-qa-dash-release.not-ready svg {
+  color: #c9564c;
+}
+@media (max-width: 760px) {
+  .rtm-qa-dash-chart {
+    gap: 3px;
+  }
+  .rtm-qa-dash-day small {
+    display: none;
+  }
+}
