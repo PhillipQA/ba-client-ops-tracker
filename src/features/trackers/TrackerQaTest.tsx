@@ -47,7 +47,8 @@ export default function TrackerQaTest({
   today: string
   me?: Person
   onEditCells: (row: TrackerRow, cells: Record<string, Cell>) => void
-  onAddTicket: (cells: Record<string, Cell>) => Promise<void> | void
+  /** Adds the ticket's row; the new row's id when it was added. */
+  onAddTicket: (cells: Record<string, Cell>) => Promise<string | undefined>
   onOpenRow: (row: TrackerRow) => void
   onOpenTask?: (taskId: string) => void
 }) {
@@ -132,8 +133,11 @@ export default function TrackerQaTest({
           me={me}
           onClose={() => setAdding(false)}
           onAdd={async cells => {
-            await onAddTicket(cells)
-            setAdding(false)
+            const id = await onAddTicket(cells)
+            if (id) {
+              setChosenId(id)
+              setAdding(false)
+            }
           }}
         />
       )}

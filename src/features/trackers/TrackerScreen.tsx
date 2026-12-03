@@ -1610,10 +1610,13 @@ export default function TrackerScreen(props: Props) {
   }
 
   /** Adds a row. With cells (a calendar day, say), the row opens so it can be named. */
-  const addRow = async (cells?: Record<string, Cell>) => {
+  /** Adds a row; with cells it opens in the side panel, unless `open` is false (the Test view selects it itself). */
+  const addRow = async (cells?: Record<string, Cell>, open = true): Promise<string | undefined> => {
     if (!canEdit || !tracker) return
-    if (rowsRef.current.length >= TRACKER_LIMITS.rows)
-      return say('error', `A tracker can have at most ${TRACKER_LIMITS.rows.toLocaleString('en')} rows.`)
+    if (rowsRef.current.length >= TRACKER_LIMITS.rows) {
+      say('error', `A tracker can have at most ${TRACKER_LIMITS.rows.toLocaleString('en')} rows.`)
+      return
+    }
     try {
       const { rows: created, warning, automation } = await trackerApi.addRows(trackerId, [cells ? { cells } : {}])
       if (!alive.current) return
@@ -1630,10 +1633,12 @@ export default function TrackerScreen(props: Props) {
           { search: work.search, filters: work.filters, sort: null, hidden: work.hidden },
           lookup,
         ).length > 0
-      if (cells) setDrawerId(created[0].id)
-      else if (hiddenByFilters && !stillShown)
+      if (cells) {
+        if (open) setDrawerId(created[0].id)
+      } else if (hiddenByFilters && !stillShown)
         say('info', 'Row added. It is hidden by the current filters or search, so clear them to see it.')
       else setFocus({ rowId: created[0].id, columnId: shownColumns[0].id, edit: true, nonce: ++focusNonce.current })
+      return created[0]?.id
     } catch (error) {
       say('error', error instanceof Error ? error.message : 'The row could not be added.')
     }
@@ -2796,7 +2801,7 @@ export default function TrackerScreen(props: Props) {
             today={props.today}
             me={people.find(person => person.id === props.currentUserId)}
             onEditCells={editCells}
-            onAddTicket={cells => addRow(cells)}
+            onAddTicket={cells => addRow(cells, false)}
             onOpenRow={row => setDrawerId(row.id)}
             onOpenTask={props.onOpenTask}
           />
