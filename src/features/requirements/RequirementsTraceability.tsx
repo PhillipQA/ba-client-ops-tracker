@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Pencil,
   Link2,
+  ListChecks,
   AlertTriangle,
   CheckCircle2,
   Archive,
@@ -36,11 +37,13 @@ import {
   type Requirement,
   type RtmStage,
   type RtmPhase,
+  type MatrixVerdicts,
 } from './rtm'
 import { downloadRtmTemplate, exportRtm, readRtmImport, importRequirements } from './rtm-export'
 import './rtm.css'
 import RtmAiImport from './RtmAiImport'
 import { RequirementTestCases, TestCaseEditor, TestCaseImport, TestCasesTab, useRtmTestCases } from './TestCases'
+import { CaseRunHistory, TestRunsTab, useRtmTestRuns, useRtmVerdicts, verdictSummary } from './TestRuns'
 import { testCaseCoverage } from './testCases'
 import ClientSelect from '../../shared/ui/SearchSelect'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
@@ -53,6 +56,8 @@ type Props = {
   context: { clientId?: string; projectId?: string }
   onSave: (matrices: RtmMatrix[], items?: WorkItem[]) => Promise<void>
   onOpenTask?: (id: string) => void
+  /** The signed-in person: the "Assigned to me" filter of a test run. */
+  currentUserId?: string
 }
 const statusClass = (value: string) => value.toLowerCase().replace(/[^a-z]+/g, '-')
 function Status({ value }: { value: string }) {
@@ -372,6 +377,7 @@ function StageEditor({
   onOpenTask,
   onClose,
   testCases,
+  verdicts,
 }: {
   matrix: RtmMatrix
   req: Requirement
@@ -385,8 +391,10 @@ function StageEditor({
   onClose: () => void
   /** The requirement's test cases, shown in its Testing stage. */
   testCases?: ReactNode
+  /** What the latest test runs say about the RTM's requirements (Testing follows them). */
+  verdicts?: MatrixVerdicts
 }) {
-  const current = stageResult(store, matrix, req, stage),
+  const current = stageResult(store, matrix, req, stage, verdicts),
     [phase, setPhase] = useState(req.phases[stage]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -418,6 +426,7 @@ function StageEditor({
     matrix,
     { ...req, phases: { ...req.phases, [stage]: phase } },
     stage,
+    verdicts,
   )
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -439,9 +448,11 @@ function StageEditor({
           <strong>{req.title}</strong>
           <Status value={preview.status} />
           <p>
-            {preview.linked.length
-              ? `Automatic: ${preview.automatic} · ${preview.done}/${preview.total} work units complete`
-              : 'Manual status — no linked work'}
+            {preview.run
+              ? `From the latest test runs: ${preview.run.passed} of ${preview.run.total} test cases passed${preview.run.failed ? `, ${preview.run.failed} failed` : ''}${preview.run.blocked ? `, ${preview.run.blocked} blocked` : ''}${preview.linked.length ? ` · ${preview.done}/${preview.total} work units complete` : ''}`
+              : preview.linked.length
+                ? `Automatic: ${preview.automatic} · ${preview.done}/${preview.total} work units complete`
+                : 'Manual status — no linked work'}
             {preview.overridden ? ' · Administrator override active' : ''}
           </p>
         </div>
@@ -450,7 +461,7 @@ function StageEditor({
             Manual status
             <select
               value={phase.status}
-              disabled={Boolean(preview.linked.length)}
+              disabled={Boolean(preview.linked.length || preview.run)}
               onChange={e => setPhase({ ...phase, status: e.target.value as RtmPhase['status'] })}
             >
               {RTM_STATUSES.map(s => (
@@ -458,9 +469,11 @@ function StageEditor({
               ))}
             </select>
             <small>
-              {preview.linked.length
-                ? 'Calculated from linked work. Only an Administrator can override it.'
-                : 'Used while there are no task links.'}
+              {preview.run
+                ? 'Calculated from the latest test runs and linked work. Only an Administrator can override it.'
+                : preview.linked.length
+                  ? 'Calculated from linked work. Only an Administrator can override it.'
+                  : 'Used while there are no task links or test runs.'}
             </small>
           </label>
           <label>
@@ -695,6 +708,7 @@ export default function RequirementsTraceability({
   context,
   onSave,
   onOpenTask,
+  currentUserId,
 }: Props) {
   const [entryMode, setEntryMode] = useState<'manual' | 'ai'>('manual'),
     [aiImport, setAiImport] = useState(false)
@@ -707,7 +721,7 @@ export default function RequirementsTraceability({
     [owner, setOwner] = useState(''),
     [approval, setApproval] = useState(''),
     [attention, setAttention] = useState(false)
-  const [tab, setTab] = useState<'matrix' | 'tests' | 'coverage' | 'impact' | 'history'>('matrix'),
+  const [tab, setTab] = useState<'matrix' | 'tests' | 'runs' | 'coverage' | 'impact' | 'history'>('matrix'),
     [rowQuery, setRowQuery] = useState(''),
     [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [historyLimit, setHistoryLimit] = useState(100)
@@ -725,11 +739,17 @@ export default function RequirementsTraceability({
   const importInput = useRef<HTMLInputElement>(null),
     matrices = store.rtms || [],
     matrix = matrices.find(m => m.id === matrixId)
-  // The open RTM's test cases live in their own table; they load when the RTM opens.
+  // The open RTM's test cases and runs live in their own tables; they load when the RTM opens. What the latest results
+  // say about each requirement (its Testing stage) loads for every RTM, for the list too.
+  const testVerdicts = useRtmVerdicts()
+  const verdictsOf = (m: RtmMatrix) => testVerdicts.verdicts[m.id]
   const tests = useRtmTestCases(matrix?.id)
+  const runs = useRtmTestRuns(matrix?.id, testVerdicts.reload)
   const caseCoverage = matrix && tests.ready ? testCaseCoverage(matrix, tests.cases) : null
+  const runSummary = matrix ? verdictSummary(verdictsOf(matrix), matrix) : null
   const writable = Boolean(canEdit && matrix && matrix.status !== 'Archived' && !archivedWorkReason(store, matrix))
-  const attentionCount = (m: RtmMatrix) => m.requirements.filter(r => requirementAttention(store, m, r).length).length
+  const attentionCount = (m: RtmMatrix) =>
+    m.requirements.filter(r => requirementAttention(store, m, r, verdictsOf(m)).length).length
   const visible = matrices.filter(m => {
     const approved =
       m.requirements.length > 0 &&
@@ -921,7 +941,7 @@ export default function RequirementsTraceability({
             layout === 'tiles' ? (
               <div className="rtm-tiles">
                 {visible.map(m => {
-                  const coverage = matrixCoverage(store, m),
+                  const coverage = matrixCoverage(store, m, verdictsOf(m)),
                     count = attentionCount(m)
                   return (
                     <button className="rtm-card" key={m.id} onClick={() => openMatrix(m.id)}>
@@ -995,7 +1015,7 @@ export default function RequirementsTraceability({
                         </td>
                         <td>{store.accounts?.find(a => a.id === m.ownerId)?.name || 'Unassigned'}</td>
                         <td>{m.requirements.length}</td>
-                        {matrixCoverage(store, m)
+                        {matrixCoverage(store, m, verdictsOf(m))
                           .filter(c => ['development', 'testing', 'approval'].includes(c.stage))
                           .map(c => (
                             <td key={c.stage}>{c.total ? `${c.percent}%` : '—'}</td>
@@ -1042,11 +1062,11 @@ export default function RequirementsTraceability({
               </div>
             </div>
             <div className="rtm-heading-actions">
-              <button className="secondary" onClick={() => exportRtm(store, matrix, 'xlsx')}>
+              <button className="secondary" onClick={() => exportRtm(store, matrix, 'xlsx', verdictsOf(matrix))}>
                 <Download size={16} />
                 Excel
               </button>
-              <button className="secondary" onClick={() => exportRtm(store, matrix, 'csv')}>
+              <button className="secondary" onClick={() => exportRtm(store, matrix, 'csv', verdictsOf(matrix))}>
                 CSV
               </button>
               {writable && (
@@ -1101,7 +1121,16 @@ export default function RequirementsTraceability({
                     : 'Loading test cases…'}
               </small>
             </div>
-            {matrixCoverage(store, matrix).map(c => (
+            <div>
+              <strong>{runSummary?.run ? `${runSummary.passed}/${runSummary.leaves}` : '—'}</strong>
+              <span>Passed in test runs</span>
+              <small>
+                {runSummary?.run
+                  ? `${runSummary.failed} failed · ${runSummary.blocked} blocked · ${runSummary.leaves - runSummary.run} not run`
+                  : 'No test results yet'}
+              </small>
+            </div>
+            {matrixCoverage(store, matrix, verdictsOf(matrix)).map(c => (
               <div key={c.stage}>
                 <strong>{c.total ? `${c.percent}%` : '—'}</strong>
                 <span>{STAGE_LABELS[c.stage]}</span>
@@ -1112,18 +1141,22 @@ export default function RequirementsTraceability({
             ))}
           </div>
           <nav className="rtm-tabs" aria-label="RTM views">
-            {(['matrix', 'tests', 'coverage', 'impact', 'history'] as const).map(t => (
+            {(['matrix', 'tests', 'runs', 'coverage', 'impact', 'history'] as const).map(t => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
                 {
                   {
                     matrix: 'RTM matrix',
                     tests: 'Test cases',
+                    runs: 'Test runs',
                     coverage: 'Coverage',
                     impact: 'Change impact',
                     history: 'Activity history',
                   }[t]
                 }
                 {t === 'tests' && caseCoverage && <span>{caseCoverage.active}</span>}
+                {t === 'runs' && runs.runs.some(run => run.status === 'Open') && (
+                  <span>{runs.runs.filter(run => run.status === 'Open').length}</span>
+                )}
                 {t === 'impact' && matrix.requirements.some(r => r.needsReview) && (
                   <span>{matrix.requirements.filter(r => r.needsReview).length}</span>
                 )}
@@ -1251,7 +1284,7 @@ export default function RequirementsTraceability({
                             <td>{req.environment || '—'}</td>
                             <td>{req.priority}</td>
                             {RTM_STAGES.map(stage => {
-                              const result = stageResult(store, matrix, req, stage)
+                              const result = stageResult(store, matrix, req, stage, verdictsOf(matrix))
                               return (
                                 <td key={stage}>
                                   <button
@@ -1260,7 +1293,12 @@ export default function RequirementsTraceability({
                                   >
                                     <Status value={result.status} />
                                     <small>
-                                      {result.linked.length ? (
+                                      {result.run ? (
+                                        <>
+                                          <ListChecks size={12} />
+                                          {result.run.passed}/{result.run.total} cases passed
+                                        </>
+                                      ) : result.linked.length ? (
                                         <>
                                           <Link2 size={12} />
                                           {result.done}/{result.total} work units
@@ -1352,6 +1390,22 @@ export default function RequirementsTraceability({
               writable={writable}
               onOpen={setCaseEditor}
               onImport={() => setCaseImport(true)}
+              latest={runs.ready ? runs.latest : undefined}
+            />
+          )}
+          {tab === 'runs' && (
+            <TestRunsTab
+              key={matrix.id}
+              matrix={matrix}
+              people={(store.accounts || []).map(account => ({ id: account.id, name: account.name }))}
+              tests={tests}
+              runs={runs}
+              writable={writable}
+              currentUserId={currentUserId}
+              onNotice={message => {
+                setNotice(message)
+                setError('')
+              }}
             />
           )}
           {tab === 'coverage' && (
@@ -1362,14 +1416,14 @@ export default function RequirementsTraceability({
                 overrides, and requirements awaiting review.
               </p>
               {matrix.requirements
-                .filter(r => requirementAttention(store, matrix, r).length)
+                .filter(r => requirementAttention(store, matrix, r, verdictsOf(matrix)).length)
                 .map(r => (
                   <article key={r.id}>
                     <strong>
                       {r.code} — {r.title}
                     </strong>
                     <ul>
-                      {requirementAttention(store, matrix, r).map(reason => (
+                      {requirementAttention(store, matrix, r, verdictsOf(matrix)).map(reason => (
                         <li key={reason}>{reason}</li>
                       ))}
                     </ul>
@@ -1425,7 +1479,7 @@ export default function RequirementsTraceability({
                     </strong>
                     <div className="rtm-impact-stages">
                       {RTM_STAGES.map(stage => {
-                        const result = stageResult(store, matrix, r, stage)
+                        const result = stageResult(store, matrix, r, stage, verdictsOf(matrix))
                         return (
                           <button
                             className="secondary"
@@ -1519,7 +1573,11 @@ export default function RequirementsTraceability({
           onSaved={message => {
             setNotice(message)
             setError('')
+            // A retired, deleted or relinked case changes what the latest results say about requirements.
+            testVerdicts.reload()
+            runs.reload()
           }}
+          history={caseEditor.id ? <CaseRunHistory caseId={caseEditor.id} /> : undefined}
         />
       )}
       {matrix && caseImport && writable && (
@@ -1573,6 +1631,7 @@ export default function RequirementsTraceability({
           canOverride={canOverride}
           onOpenTask={onOpenTask}
           onClose={() => setStageEditor(null)}
+          verdicts={verdictsOf(matrix)}
           testCases={
             stageEditor.stage === 'testing' ? (
               <RequirementTestCases
@@ -1580,6 +1639,7 @@ export default function RequirementsTraceability({
                 requirementId={stageReq.id}
                 tests={tests}
                 writable={writable}
+                latest={runs.ready ? runs.latest : undefined}
                 onOpen={editor => {
                   setStageEditor(null)
                   setCaseEditor(editor)

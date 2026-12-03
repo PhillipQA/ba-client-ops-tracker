@@ -57,7 +57,7 @@ export class TestCaseError extends Error {
 }
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-function text(value: unknown, label: string, max: number, multiline = false) {
+export function text(value: unknown, label: string, max: number, multiline = false) {
   if (value !== undefined && value !== null && typeof value !== 'string')
     throw new TestCaseError(`${label} must be text.`)
   const raw = String(value ?? '').replace(/\r\n?/g, '\n')
@@ -70,7 +70,7 @@ function text(value: unknown, label: string, max: number, multiline = false) {
   if (out.length > max) throw new TestCaseError(`${label} can be at most ${max} characters.`)
   return out
 }
-const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T, label: string): T => {
+export const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T, label: string): T => {
   if (value === undefined || value === null || value === '') return fallback
   const found = allowed.find(option => option.toLowerCase() === String(value).trim().toLowerCase())
   if (!found) throw new TestCaseError(`${label} must be one of: ${allowed.join(', ')}.`)

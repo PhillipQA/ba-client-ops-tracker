@@ -662,6 +662,7 @@ function App() {
                   context={rtmContext}
                   onSave={saveRtms}
                   onOpenTask={canWriteTasks && hasModule('items') ? openTaskEditor : undefined}
+                  currentUserId={authUser?.id}
                 />
               )}
               {!selectedClient && !selectedProject && view === 'trackers' && hasModule('trackers') && (

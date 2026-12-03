@@ -96,7 +96,24 @@ export type StageResult = {
   done: number
   total: number
   overridden: boolean
+  /** Testing only: what the latest test runs say about the requirement's test cases (testRuns.ts), when any ran. */
+  run?: TestingVerdict
 }
+/**
+ * The latest results of a requirement's active test cases (its own and its sub-requirements'), from the RTM's test runs
+ * (testRuns.ts requirementVerdict). Only for requirements with at least one case run.
+ */
+export type TestingVerdict = {
+  status: 'Passed' | 'Failed' | 'Blocked' | 'In Progress'
+  passed: number
+  failed: number
+  blocked: number
+  skipped: number
+  notRun: number
+  total: number
+}
+/** Each requirement's TestingVerdict, by requirement id, for one RTM. */
+export type MatrixVerdicts = Record<string, TestingVerdict>
 export const newPhases = (): Record<RtmStage, RtmPhase> =>
   Object.fromEntries(
     RTM_STAGES.map(stage => [stage, { status: 'Not Started', code: '', gap: '', documentUrl: '', section: '' }]),
@@ -113,7 +130,13 @@ export function taskRtmStatus(item: WorkItem, stage: RtmStage, settings: TaskSet
   }
   return ['open', 'pending', 'not started', 'to do', 'todo', 'backlog'].includes(value) ? 'Not Started' : 'In Progress'
 }
-export function stageResult(state: RtmStore, matrix: RtmMatrix, req: Requirement, stage: RtmStage): StageResult {
+export function stageResult(
+  state: RtmStore,
+  matrix: RtmMatrix,
+  req: Requirement,
+  stage: RtmStage,
+  verdicts?: MatrixVerdicts,
+): StageResult {
   const sameContext = (item: WorkItem) => {
     const ctx = workContext(state, item)
     return ctx.clientId === matrix.clientId && ctx.projectId === matrix.projectId
@@ -150,6 +173,16 @@ export function stageResult(state: RtmStore, matrix: RtmMatrix, req: Requirement
       automatic =
         done || [...statuses, ...directStatuses].some(s => s !== 'Not Started') ? 'In Progress' : 'Not Started'
   }
+  // Testing comes from the latest test runs once a case of the requirement has run. Linked tasks still count: a failed
+  // or blocked task fails or blocks it too, and Passed needs every linked task passed as well.
+  const run = stage === 'testing' ? verdicts?.[req.id] : undefined
+  if (run) {
+    const taskStatuses = [...statuses, ...directStatuses]
+    if (run.status === 'Failed' || taskStatuses.includes('Failed')) automatic = 'Failed'
+    else if (run.status === 'Blocked' || taskStatuses.includes('Blocked')) automatic = 'Blocked'
+    else if (run.status === 'Passed' && statuses.every(s => s === 'Passed')) automatic = 'Passed'
+    else automatic = 'In Progress'
+  }
   const override = req.phases[stage].override
   return {
     status: override?.status || automatic,
@@ -159,13 +192,19 @@ export function stageResult(state: RtmStore, matrix: RtmMatrix, req: Requirement
     done,
     total: units.length,
     overridden: Boolean(override),
+    ...(run ? { run } : {}),
   }
 }
-export function requirementAttention(state: RtmStore, matrix: RtmMatrix, req: Requirement): string[] {
+export function requirementAttention(
+  state: RtmStore,
+  matrix: RtmMatrix,
+  req: Requirement,
+  verdicts?: MatrixVerdicts,
+): string[] {
   const messages: string[] = []
   if (req.needsReview) messages.push('Requirement changed — review linked work and approvals')
   for (const stage of RTM_STAGES) {
-    const result = stageResult(state, matrix, req, stage),
+    const result = stageResult(state, matrix, req, stage, verdicts),
       phase = req.phases[stage]
     if (['Failed', 'Blocked'].includes(result.status))
       messages.push(`${STAGE_LABELS[stage]} ${result.status.toLowerCase()}`)
@@ -173,6 +212,7 @@ export function requirementAttention(state: RtmStore, matrix: RtmMatrix, req: Re
       ['fsd', 'testing'].includes(stage) &&
       result.status !== 'Not Applicable' &&
       !result.linked.length &&
+      !result.run &&
       !phase.code &&
       !phase.documentUrl
     )
@@ -182,14 +222,14 @@ export function requirementAttention(state: RtmStore, matrix: RtmMatrix, req: Re
   }
   if (
     phaseComplete(stageResult(state, matrix, req, 'development').status) &&
-    !phaseSatisfied(stageResult(state, matrix, req, 'testing').status)
+    !phaseSatisfied(stageResult(state, matrix, req, 'testing', verdicts).status)
   )
     messages.push('Developed but not tested')
   return messages
 }
-export function matrixCoverage(state: RtmStore, matrix: RtmMatrix) {
+export function matrixCoverage(state: RtmStore, matrix: RtmMatrix, verdicts?: MatrixVerdicts) {
   return RTM_STAGES.map(stage => {
-    const statuses = matrix.requirements.map(req => stageResult(state, matrix, req, stage).status)
+    const statuses = matrix.requirements.map(req => stageResult(state, matrix, req, stage, verdicts).status)
     const total = statuses.filter(s => s !== 'Not Applicable').length,
       done = statuses.filter(phaseComplete).length
     return {

@@ -18,6 +18,7 @@ uniquely named records, and the tests run one at a time.
 | `11-pages` | Work Hub, RTM, Documents, Reports and My Themes open |
 | `12-work-hub-dochub` | Work Hub › DocHub opens; without a company DocHub account it says how to set one up |
 | `13-rtm-test-cases` | Requirements & Traceability › Test cases: a requirement without a case is a gap until one is added |
+| `14-rtm-test-runs` | Requirements & Traceability › Test runs: a failed case fails the requirement's Testing stage; a retest on the next build passes it |
 
 ## Screenshots
 
