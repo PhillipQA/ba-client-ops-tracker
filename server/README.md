@@ -13,7 +13,7 @@ The Express backend is grouped by responsibility. Each group of routes lives in 
 - `accounts/` — tenant user/account administration routes.
 - `ai/` — AI BA assistant routes, suggestion clean-up, AI Agent Manager and tenant AI execution.
 - `documents/` — BRD, FSD, DRF, Test Case and Sign-Off generation/export routes.
-- `requirements/` — Requirements & Traceability test cases and test runs (their own tables: `tenant_test_cases`, `tenant_releases`, `tenant_test_runs`, `tenant_test_results`), and defects (`tenant_defects`), with the access rules they share (`rtm-routes.ts`).
+- `requirements/` — Requirements & Traceability test cases and test runs (their own tables: `tenant_test_cases`, `tenant_releases`, `tenant_test_runs`, `tenant_test_results`), defects (`tenant_defects`), and release readiness (exit criteria and sign-offs in `tenant_releases`), with the access rules they share (`rtm-routes.ts`).
 - `integrations/` — Gmail, Google Drive and Calendar, Discord, Git providers, DocHub, email templates and AI credentials.
 - `trackers/` — tracker, row, column, task-link and Google Sheet routes.
 - `tasks/` — task comments, time entries and evidence files.

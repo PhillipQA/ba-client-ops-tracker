@@ -7,6 +7,7 @@ import { registerRtmAiRoutes } from './documents/rtm-ai'
 import { registerRtmTestCaseRoutes } from './requirements/rtm-test-cases'
 import { registerRtmTestRunRoutes } from './requirements/rtm-test-runs'
 import { registerRtmDefectRoutes } from './requirements/rtm-defects'
+import { registerRtmReleaseRoutes } from './requirements/rtm-releases'
 import { registerSignoffRoutes } from './documents/signoff-documents'
 import { registerAccountUsers } from './accounts/account-users'
 import express from 'express'
@@ -192,6 +193,7 @@ registerRtmTestRunRoutes(app, {
   drive: () => communications.driveFiler,
 })
 registerRtmDefectRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
+registerRtmReleaseRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
 // Connected Google Sheets read as the person who connected them, through the same Google sign-in as Gmail (registered below).
 const trackers = registerTrackerRoutes(app, {
   db,
