@@ -22,6 +22,7 @@ uniquely named records, and the tests run one at a time.
 | `15-rtm-defects` | Requirements & Traceability › Defects: a defect raised from a failed case closes when its retest passes |
 | `16-rtm-release-readiness` | Requirements & Traceability › Release readiness: not ready and No-go with a failed case; ready and Go after a passing retest |
 | `17-rtm-suggest-test-cases` | Requirements & Traceability › Suggest with AI (Document Agent stubbed): review suggestions, keep one, saved as Draft |
+| `18-qa-ticket-queue` | Trackers › QA ticket queue: add a ticket, fail a check in the Test view, retest after the fix and pass |
 
 ## Screenshots
 
