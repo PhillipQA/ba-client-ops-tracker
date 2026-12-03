@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   bump:
-    if: startsWith(github.event.head_commit.message, 'Merge pull request #')
+    if: "startsWith(github.event.head_commit.message, 'Merge pull request #')"
     runs-on: ubuntu-latest
     steps:
       - name: Find the pull request; skip one that sets the version itself
