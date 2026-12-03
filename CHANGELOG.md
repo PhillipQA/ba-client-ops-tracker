@@ -11,6 +11,12 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### CI: build number counts merges again; E2E screenshots no longer conflict between pull requests
+- **No database update.**
+- **Build number** was stuck at B135: since December 2, 2026 GitHub blocks `pull_request_target` workflows in public repositories by default, so *Build number* failed at startup after #259 and #262. It now runs on the push of the merge commit to main (`Merge pull request #N …`), which that block and `[skip ci]` don't affect. Direct pushes to main are not counted; a pull request that changes [src/shared/version.ts](src/shared/version.ts) still sets the number itself.
+- **Catch-up to B138**: B136 for #259, B137 for #262, and B138 for the release that brings this fix (it sets the number by hand, so it is not counted again). Main was merged into hotfix to bring in B134 and B135, so the release has no conflict in that file.
+- **E2E screenshots**: a pull request's run now commits only the screenshot folders of the specs it adds or changes (`e2e/NN-name.spec.ts` → `e2e/screenshots/NN-name/`), so two pull requests open at once no longer conflict over every screenshot. Run *End-to-end tests* by hand on a branch to refresh all of them; every run's screenshots are still in the `e2e-report` artifact.
+
 ### Requirements & Traceability: suggest test cases with AI (RTM for QA, phase 5)
 - **No database update.** Uses the account's Document Agent (the AI set up in Internal Admin, as for the RTM AI import and Document Creation).
 - **Suggest with AI** on the Test cases tab, and **Suggest** in a requirement's Testing stage. Choose the requirements (those without a test case are picked to start with, at most 20 at a time), what to cover (happy path, negative, edge and boundary, regression), and optionally BRD, FSD or other files (Word, PDF, text or Excel). Confirm that they may be sent to the Document Agent, which is named with its model.
