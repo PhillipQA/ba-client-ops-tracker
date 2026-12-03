@@ -1950,6 +1950,7 @@
   display: grid;
   gap: 10px;
   min-width: 0;
+  padding: 18px 20px;
 }
 .rtm-qa-dash-section h3 {
   margin: 0;
@@ -2048,11 +2049,11 @@
 .rtm-qa-dash-stack span:last-child {
   border-radius: 4px 4px 0 0;
 }
+/* Beside the bar (to its left in the second half), so it never leaves the chart or covers the legend. */
 .rtm-qa-dash-tip {
   position: absolute;
-  bottom: calc(100% + 4px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: 8px;
+  left: calc(100% + 4px);
   z-index: 3;
   display: grid;
   gap: 3px;
@@ -2065,6 +2066,10 @@
   font-size: 12px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
   pointer-events: none;
+}
+.rtm-qa-dash-day.late .rtm-qa-dash-tip {
+  right: calc(100% + 4px);
+  left: auto;
 }
 .rtm-qa-dash-tip span {
   display: flex;

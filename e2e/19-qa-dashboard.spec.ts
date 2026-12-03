@@ -109,6 +109,12 @@ test('the QA dashboard shows pass rate, first-time pass, retests and the day’s
   await today.hover()
   await expect(page.getByRole('tooltip')).toContainText('Passed 1')
   await expect(page.getByRole('tooltip')).toContainText('Failed 1')
+  // Today is the right-most bar: its tooltip opens to the left, inside the chart.
+  const chart = await page.getByRole('region', { name: 'Testing activity' }).boundingBox()
+  const tip = await page.getByRole('tooltip').boundingBox()
+  expect(tip!.x).toBeGreaterThanOrEqual(chart!.x)
+  expect(tip!.x + tip!.width).toBeLessThanOrEqual(chart!.x + chart!.width)
+  expect(tip!.y).toBeGreaterThanOrEqual(chart!.y)
   await shot(page, testInfo, '01-dashboard')
 
   // The RTM's name opens it.

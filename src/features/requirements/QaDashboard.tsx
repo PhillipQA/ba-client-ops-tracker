@@ -342,7 +342,11 @@ function Activity({ days }: { days: ReturnType<typeof activityByDay> }) {
       {all ? (
         <div className="rtm-qa-dash-chart" onMouseLeave={() => setHover(null)}>
           {days.map((day, index) => (
-            <div key={day.day} className="rtm-qa-dash-day" onMouseEnter={() => setHover(index)}>
+            <div
+              key={day.day}
+              className={`rtm-qa-dash-day${index >= days.length / 2 ? ' late' : ''}`}
+              onMouseEnter={() => setHover(index)}
+            >
               <div
                 className="rtm-qa-dash-bar"
                 tabIndex={0}
