@@ -35,6 +35,10 @@ export type DocHubDocument = {
   driveFile?: { id: string; url: string; name: string; savedAt?: string; path?: string }
   driveNote?: string
   driveError?: string
+  /** Made outside this app and tracked from DocHub (Work Hub › DocHub › Track). */
+  tracked?: boolean
+  /** Who made a tracked document in DocHub, when DocHub says. */
+  docHubOwner?: string
 }
 export type DocHubLink = {
   id: string

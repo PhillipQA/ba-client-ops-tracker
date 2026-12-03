@@ -205,6 +205,7 @@ export function useSignIn(ui: UiState) {
 
   return {
     hasModule,
+    canEditModule,
     canWriteTasks,
     currentUser,
     canManageAccounts,

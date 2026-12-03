@@ -468,6 +468,7 @@ export function trackerSourceRoutes(
       let spreadsheetId = ''
       let sheetTabId = 0
       let folder: string[] = []
+      let editorDomains: string[] = []
       if (driveReady) {
         const made = await deps.drive!.sheet!({
           tenantId: tenant,
@@ -478,6 +479,7 @@ export function trackerSourceRoutes(
         })
         spreadsheetId = made.spreadsheetId
         folder = made.path
+        editorDomains = made.editorDomains || []
         const base = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}`
         // Sharing can take a moment to reach Google Sheets, so the first look is tried again once.
         const meta = await sheetsGet(access.token, `${base}?fields=sheets.properties(sheetId)`).catch(async () => {
@@ -619,6 +621,8 @@ export function trackerSourceRoutes(
         gantt,
         /** Where it was made: the account Drive's folders, or empty for the person's own Drive. */
         folder,
+        /** Email domains whose people can edit it besides its maker (account Drive only). */
+        editorDomains,
         tracker: { ...trackerOut(fresh, user, await rowCount(tenant, id)), source: result.source },
       })
     }),

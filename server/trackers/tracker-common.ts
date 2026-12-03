@@ -42,7 +42,7 @@ export type Deps = {
       clientId?: string
       projectId?: string
       editorEmail: string
-    }) => Promise<{ spreadsheetId: string; path: string[] }>
+    }) => Promise<{ spreadsheetId: string; path: string[]; editorDomains?: string[] }>
   }
   /**
    * Completes or reopens tasks in the workspace as the given person, saying where the change came from. Used for boxes

@@ -878,7 +878,7 @@ function DocHubRow({
   )
 }
 
-function DocHubDetails({
+export function DocHubDetails({
   doc,
   busy,
   refresh,
