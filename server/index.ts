@@ -4,6 +4,7 @@ import { registerBrdRoutes } from './documents/brd-documents'
 import { registerFsdRoutes } from './documents/fsd-documents'
 import { registerTestCaseRoutes } from './documents/testcase-documents'
 import { registerRtmAiRoutes } from './documents/rtm-ai'
+import { registerRtmTestCaseRoutes } from './requirements/rtm-test-cases'
 import { registerSignoffRoutes } from './documents/signoff-documents'
 import { registerAccountUsers } from './accounts/account-users'
 import express from 'express'
@@ -179,6 +180,7 @@ registerFsdRoutes(app, {
 
 registerTestCaseRoutes(app, { requireAuth, requireTenant: requireTenantWorkspace, aiAgents })
 registerRtmAiRoutes(app, { requireAuth, requireTenant: requireTenantWorkspace, aiAgents, load: loadTenantState })
+registerRtmTestCaseRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
 // Connected Google Sheets read as the person who connected them, through the same Google sign-in as Gmail (registered below).
 const trackers = registerTrackerRoutes(app, {
   db,

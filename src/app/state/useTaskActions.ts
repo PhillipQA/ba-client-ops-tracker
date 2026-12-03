@@ -334,9 +334,14 @@ export function useTaskActions(ui: UiState, saving: WorkspaceSave, signIn: SignI
         },
         authUser,
       )
+      let saved = candidate
       if (cloudStatus !== 'local') {
         setCloudStatus('saving')
         setCloudMessage('Saving to database…')
+        // On screen before it is saved, like every other edit: the server answers with its own RTM history for a task
+        // linked to an RTM, and that is laid over the edit instead of being taken for someone else's change.
+        storeRef.current = candidate
+        setStore(candidate)
         try {
           const result = await queueCloudStoreSave(candidate)
           if (!result.configured)
@@ -347,14 +352,20 @@ export function useTaskActions(ui: UiState, saving: WorkspaceSave, signIn: SignI
           setCloudStatus('synced')
           setCloudMessage('Database synced')
         } catch (error) {
+          if (storeRef.current === candidate) {
+            storeRef.current = current
+            setStore(current)
+          }
           setCloudStatus('error')
           setCloudMessage(error instanceof Error ? error.message : 'Cloud save failed')
           throw error
         }
+        // The edit with anything the server added to it.
+        saved = storeRef.current
       }
-      storeRef.current = candidate
-      setStore(candidate)
-      localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(candidate))
+      storeRef.current = saved
+      setStore(saved)
+      localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(saved))
       setEditingTaskId(null)
       setModal(null)
     } finally {
