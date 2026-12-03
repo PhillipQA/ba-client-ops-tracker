@@ -11,6 +11,15 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Requirements & Traceability: release readiness (RTM for QA, phase 4)
+- **No database update** of its own: it uses the releases from test runs (schema v49) and, when there, defects (schema v50).
+- **New Release readiness tab on every RTM**: pick a release (releases come from test runs) and see whether it can ship: *Release 4.2: ready to ship* or *not ready*, with how many exit criteria are met.
+- **The numbers**: requirements passed (with a case, run, passed), pass rate, failed, blocked and not-run cases (each with the cases behind it), open defects by severity, open Critical and Major defects by name, requirements at risk (failed, blocked, partly passed, not run in this release, or without a test case), and the release's test runs. Results are the latest of each active case in the release's runs.
+- **Exit criteria per release**, checked automatically: at most N open Critical defects (default 0), at most N open Major defects, pass rate at least N% (default 95), every Critical-priority case run, no requirement at risk. Switch each on or off and set its number.
+- **Sign-off**: **Go** or **No-go** (a No-go needs a reason), kept with who gave it, when, and what the page said at that moment (worked out by the server). A Go on a release that is not ready asks first.
+- **Print or save as PDF** (just the release page) and **CSV summary** for a test summary report.
+- [src/features/requirements/releaseReadiness.ts](src/features/requirements/releaseReadiness.ts), [src/features/requirements/ReleaseReadiness.tsx](src/features/requirements/ReleaseReadiness.tsx), [server/requirements/rtm-releases.ts](server/requirements/rtm-releases.ts).
+
 ### Requirements & Traceability: defects (RTM for QA, phase 3)
 - **Database update needed: schema v50** (`database/migrations/schema-v50-rtm-defects.sql`, after v49). Run it before deploying. Until it is run, the Defects tab says which file to run; test runs and everything else work as before.
 - **Raise defect from a failed case**: in a test run, a failed or blocked case gets **Raise defect**. The defect is filled in from the run: title from the failed step, steps to reproduce up to it (with preconditions), expected and actual result, build, environment, the case's priority and requirements, and a link to the case in that run.
