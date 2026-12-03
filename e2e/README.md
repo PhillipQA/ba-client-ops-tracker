@@ -25,6 +25,7 @@ uniquely named records, and the tests run one at a time.
 | `18-qa-ticket-queue` | Trackers › QA ticket queue: add a ticket, fail a check in the Test view, retest after the fix and pass |
 | `19-qa-dashboard` | Requirements & Traceability › QA dashboard: a case that failed and passed its retest shows 100% pass rate, 0% first-time pass, 1 retest and both tests in today's bar |
 | `20-qa-jarvis-checklist` | Trackers › QA ticket queue › Draft checks with Jarvis (Jarvis stubbed): keep two of three drafted checks, use them, pass the ticket |
+| `21-rtm-import-results` | Requirements & Traceability › Test runs › Import results: a JUnit report's tests match cases by code and title, one is left out, and the run shows a passed and a failed result |
 
 ## Screenshots
 

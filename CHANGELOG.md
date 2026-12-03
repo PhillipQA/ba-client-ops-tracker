@@ -11,6 +11,13 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Requirements & Traceability: import automated test results into a test run
+- **No database update.** An imported run is an ordinary run (schema v49), with one result per case.
+- **Import results** on an RTM's Test runs tab: choose a **JUnit XML** report (written by Playwright, Cypress, Jest, pytest, JUnit, TestNG and most other test tools) or a **Playwright JSON** report. It is read in the browser; nothing but the matched results is sent.
+- **Matching**: each automated test goes to the test case whose code is in its name as a whole word (*TC-004 refund…*; TC-1 never matches TC-10), else the case whose title is the test's name. Review every match, change it or leave a test out (*Not imported*); retired cases and cases without steps can't be chosen. A case with several tests fails when any failed, is skipped when all were skipped, and passes otherwise.
+- **The run**: name (Automated: *report name* to start), release, build and environment, as for a new run. Each result is marked like a manual one: every step passed or skipped; for a failure the last step failed with the error as what actually happened (the report doesn't say which step), and the note names the automated tests. Defects waiting for a retest of these cases close or reopen, as for a result recorded by hand.
+- [src/features/requirements/testImport.ts](src/features/requirements/testImport.ts), [src/features/requirements/TestRunImport.tsx](src/features/requirements/TestRunImport.tsx), `POST /api/requirements/test-runs/import` in [server/requirements/rtm-test-runs.ts](server/requirements/rtm-test-runs.ts).
+
 ### Trackers: checks for a QA ticket drafted by Jarvis
 - **No database update.** Uses the account's BA Assistant (Jarvis), as in the email window; nothing is saved until the tester uses the checks.
 - **Draft checks with Jarvis** in a QA ticket queue's Test view, once testing has started, for people who can use Jarvis (the AI module; a Viewer only with Ask AI) and edit the tracker. An optional note says what to focus on.

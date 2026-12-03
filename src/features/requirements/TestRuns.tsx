@@ -9,11 +9,26 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
-import { ArrowLeft, CheckCheck, Lock, Paperclip, Pencil, Play, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  CheckCheck,
+  Lock,
+  Paperclip,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
 import { orderedRequirements, type MatrixVerdicts, type RtmMatrix } from './rtm'
 import { casesForRequirement, TEST_CASE_TYPES, type RtmTestCase } from './testCases'
 import { LatestResult, Modal, request, statusClass, type TestCaseStore } from './TestCases'
 import { defectFromResult, isOpenDefect, type RtmDefect } from './defects'
+import type { ImportResult } from './testImport'
+import { TestRunImport } from './TestRunImport'
 import type { DefectEditorState, DefectStore } from './Defects'
 import {
   CASE_RESULTS,
@@ -95,6 +110,20 @@ export function useRtmTestRuns(matrixId: string | undefined, onResults?: () => v
       const result = await request(RUNS, 'POST', { matrixId, run: fields, retestOf })
       reload()
       return result.run as TestRun
+    },
+    /** A new run from an automated test report: the matched cases with their results. */
+    async importResults(body: {
+      run: Pick<TestRunFields, 'name' | 'release' | 'build' | 'environment'>
+      source: string
+      results: ImportResult[]
+    }) {
+      const result = await request(`${RUNS}/import`, 'POST', { matrixId, ...body })
+      changed()
+      return result as {
+        run: TestRun
+        counts: { passed: number; failed: number; skipped: number }
+        defects: RtmDefect[]
+      }
     },
     async update(run: TestRun, fields: TestRunFields, status?: TestRun['status']) {
       const result = await request(`${RUNS}/${run.id}`, 'PUT', { run: fields, revision: run.revision, status })
@@ -204,6 +233,7 @@ export function TestRunsTab({
 }) {
   const [openId, setOpenId] = useState(''),
     [editor, setEditor] = useState<{ run?: TestRun; preset?: TestRunFields; retestOf?: string } | null>(null),
+    [importing, setImporting] = useState(false),
     [release, setRelease] = useState(''),
     [show, setShow] = useState<'all' | 'Open' | 'Closed'>('all')
   const open = runs.runs.find(run => run.id === openId)
@@ -309,12 +339,31 @@ export function TestRunsTab({
           </select>
         </div>
         {writable && (
-          <button type="button" className="primary" onClick={() => setEditor({})}>
-            <Plus size={16} />
-            New test run
-          </button>
+          <div className="rtm-heading-actions">
+            <button type="button" className="secondary" onClick={() => setImporting(true)}>
+              <Upload size={16} />
+              Import results
+            </button>
+            <button type="button" className="primary" onClick={() => setEditor({})}>
+              <Plus size={16} />
+              New test run
+            </button>
+          </div>
         )}
       </div>
+      {importing && (
+        <TestRunImport
+          matrix={matrix}
+          tests={tests}
+          runs={runs}
+          onClose={() => setImporting(false)}
+          onImported={(run, message) => {
+            setImporting(false)
+            onNotice(message)
+            setOpenId(run.id)
+          }}
+        />
+      )}
       {!runs.ready && <p className="rtm-hint">Loading test runs…</p>}
       {runs.ready && !runs.runs.length && (
         <div className="rtm-empty">
