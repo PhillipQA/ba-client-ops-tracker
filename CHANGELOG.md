@@ -11,6 +11,14 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Requirements & Traceability: defects (RTM for QA, phase 3)
+- **Database update needed: schema v50** (`database/migrations/schema-v50-rtm-defects.sql`, after v49). Run it before deploying. Until it is run, the Defects tab says which file to run; test runs and everything else work as before.
+- **Raise defect from a failed case**: in a test run, a failed or blocked case gets **Raise defect**. The defect is filled in from the run: title from the failed step, steps to reproduce up to it (with preconditions), expected and actual result, build, environment, the case's priority and requirements, and a link to the case in that run.
+- **New Defects tab on every RTM**: open defects first, by severity, with filters (status, severity) and search. A defect has a title, severity (Critical, Major, Minor, Trivial), priority, status (Open, In Progress, Fixed, Retest, Closed, Reopened, Won't fix), assignee, environment, build, steps to reproduce, expected and actual result, its requirements, the cases and runs it was seen in, and a history of every change.
+- **The retest loop**: when a defect is Fixed (or Retest), a passing retest of its case closes it, once every linked case passes; a failing retest reopens the same defect, even a closed one, so one bug keeps its whole history. The run says so when it happens (*DEF-001 closed by this retest.*).
+- A run shows each case's defects, and a requirement's Testing stage lists its open defects.
+- Defects are kept in their own table (`tenant_defects`), with the same access as test cases and runs ([server/requirements/rtm-defects.ts](server/requirements/rtm-defects.ts), [src/features/requirements/Defects.tsx](src/features/requirements/Defects.tsx), [src/features/requirements/defects.ts](src/features/requirements/defects.ts)). Sending defects to ClickUp is a later step.
+
 ### Requirements & Traceability: test runs (RTM for QA, phase 2)
 - **Database update needed: schema v49** (`database/migrations/schema-v49-rtm-test-runs.sql`, after v48). Run it before deploying. Until it is run, the Test runs tab says which file to run; everything else works as before.
 - **New Test runs tab on every RTM**, next to Test cases: the RTM's runs grouped by release, each with its build, environment, dates, status (Open or Closed) and a progress bar (passed, failed, blocked, skipped, not run). Filter by release and status.

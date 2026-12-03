@@ -44,6 +44,8 @@ import './rtm.css'
 import RtmAiImport from './RtmAiImport'
 import { RequirementTestCases, TestCaseEditor, TestCaseImport, TestCasesTab, useRtmTestCases } from './TestCases'
 import { CaseRunHistory, TestRunsTab, useRtmTestRuns, useRtmVerdicts, verdictSummary } from './TestRuns'
+import { DefectEditor, DefectsTab, RequirementDefects, useRtmDefects, type DefectEditorState } from './Defects'
+import { isOpenDefect } from './defects'
 import { testCaseCoverage } from './testCases'
 import ClientSelect from '../../shared/ui/SearchSelect'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
@@ -721,7 +723,7 @@ export default function RequirementsTraceability({
     [owner, setOwner] = useState(''),
     [approval, setApproval] = useState(''),
     [attention, setAttention] = useState(false)
-  const [tab, setTab] = useState<'matrix' | 'tests' | 'runs' | 'coverage' | 'impact' | 'history'>('matrix'),
+  const [tab, setTab] = useState<'matrix' | 'tests' | 'runs' | 'defects' | 'coverage' | 'impact' | 'history'>('matrix'),
     [rowQuery, setRowQuery] = useState(''),
     [collapsed, setCollapsed] = useState<Set<string>>(new Set()),
     [historyLimit, setHistoryLimit] = useState(100)
@@ -735,7 +737,8 @@ export default function RequirementsTraceability({
     [error, setError] = useState(''),
     [notice, setNotice] = useState('')
   const [caseEditor, setCaseEditor] = useState<{ id?: string; requirementId?: string } | null>(null),
-    [caseImport, setCaseImport] = useState(false)
+    [caseImport, setCaseImport] = useState(false),
+    [defectEditor, setDefectEditor] = useState<DefectEditorState | null>(null)
   const importInput = useRef<HTMLInputElement>(null),
     matrices = store.rtms || [],
     matrix = matrices.find(m => m.id === matrixId)
@@ -745,6 +748,9 @@ export default function RequirementsTraceability({
   const verdictsOf = (m: RtmMatrix) => testVerdicts.verdicts[m.id]
   const tests = useRtmTestCases(matrix?.id)
   const runs = useRtmTestRuns(matrix?.id, testVerdicts.reload)
+  const defects = useRtmDefects(matrix?.id)
+  const openDefects = defects.ready ? defects.defects.filter(item => isOpenDefect(item.status)).length : 0
+  const people = (store.accounts || []).map(account => ({ id: account.id, name: account.name }))
   const caseCoverage = matrix && tests.ready ? testCaseCoverage(matrix, tests.cases) : null
   const runSummary = matrix ? verdictSummary(verdictsOf(matrix), matrix) : null
   const writable = Boolean(canEdit && matrix && matrix.status !== 'Archived' && !archivedWorkReason(store, matrix))
@@ -1141,19 +1147,21 @@ export default function RequirementsTraceability({
             ))}
           </div>
           <nav className="rtm-tabs" aria-label="RTM views">
-            {(['matrix', 'tests', 'runs', 'coverage', 'impact', 'history'] as const).map(t => (
+            {(['matrix', 'tests', 'runs', 'defects', 'coverage', 'impact', 'history'] as const).map(t => (
               <button key={t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>
                 {
                   {
                     matrix: 'RTM matrix',
                     tests: 'Test cases',
                     runs: 'Test runs',
+                    defects: 'Defects',
                     coverage: 'Coverage',
                     impact: 'Change impact',
                     history: 'Activity history',
                   }[t]
                 }
                 {t === 'tests' && caseCoverage && <span>{caseCoverage.active}</span>}
+                {t === 'defects' && openDefects > 0 && <span>{openDefects}</span>}
                 {t === 'runs' && runs.runs.some(run => run.status === 'Open') && (
                   <span>{runs.runs.filter(run => run.status === 'Open').length}</span>
                 )}
@@ -1393,15 +1401,27 @@ export default function RequirementsTraceability({
               latest={runs.ready ? runs.latest : undefined}
             />
           )}
+          {tab === 'defects' && (
+            <DefectsTab
+              matrix={matrix}
+              people={people}
+              tests={tests}
+              defects={defects}
+              writable={writable}
+              onOpen={setDefectEditor}
+            />
+          )}
           {tab === 'runs' && (
             <TestRunsTab
               key={matrix.id}
               matrix={matrix}
-              people={(store.accounts || []).map(account => ({ id: account.id, name: account.name }))}
+              people={people}
               tests={tests}
               runs={runs}
               writable={writable}
               currentUserId={currentUserId}
+              defects={defects.error ? undefined : defects}
+              onDefect={setDefectEditor}
               onNotice={message => {
                 setNotice(message)
                 setError('')
@@ -1580,6 +1600,25 @@ export default function RequirementsTraceability({
           history={caseEditor.id ? <CaseRunHistory caseId={caseEditor.id} /> : undefined}
         />
       )}
+      {matrix && defectEditor && (
+        <DefectEditor
+          key={defectEditor.id || defectEditor.raisedFrom || 'new'}
+          matrix={matrix}
+          people={people}
+          tests={tests}
+          runs={runs}
+          defects={defects}
+          value={defects.defects.find(item => item.id === defectEditor.id)}
+          draft={defectEditor.draft}
+          raisedFrom={defectEditor.raisedFrom}
+          writable={writable}
+          onClose={() => setDefectEditor(null)}
+          onSaved={message => {
+            setNotice(message)
+            setError('')
+          }}
+        />
+      )}
       {matrix && caseImport && writable && (
         <TestCaseImport
           key={matrix.id}
@@ -1634,17 +1673,28 @@ export default function RequirementsTraceability({
           verdicts={verdictsOf(matrix)}
           testCases={
             stageEditor.stage === 'testing' ? (
-              <RequirementTestCases
-                matrix={matrix}
-                requirementId={stageReq.id}
-                tests={tests}
-                writable={writable}
-                latest={runs.ready ? runs.latest : undefined}
-                onOpen={editor => {
-                  setStageEditor(null)
-                  setCaseEditor(editor)
-                }}
-              />
+              <>
+                <RequirementTestCases
+                  matrix={matrix}
+                  requirementId={stageReq.id}
+                  tests={tests}
+                  writable={writable}
+                  latest={runs.ready ? runs.latest : undefined}
+                  onOpen={editor => {
+                    setStageEditor(null)
+                    setCaseEditor(editor)
+                  }}
+                />
+                <RequirementDefects
+                  matrix={matrix}
+                  requirementId={stageReq.id}
+                  defects={defects}
+                  onOpen={editor => {
+                    setStageEditor(null)
+                    setDefectEditor(editor)
+                  }}
+                />
+              </>
             ) : undefined
           }
           onSave={async (phase, items) => {

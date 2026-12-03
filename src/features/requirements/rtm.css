@@ -1622,3 +1622,59 @@
 .rtm-dialog .rtm-run-assign select {
   min-width: 220px;
 }
+
+/* Defects (RTM for QA, phase 3) */
+.rtm-status-severity-critical,
+.rtm-status-defect-open,
+.rtm-status-defect-reopened {
+  background: #fce9e7;
+  color: #a5453e;
+}
+.rtm-status-severity-major,
+.rtm-status-defect-in-progress {
+  background: #fff0d8;
+  color: #965f12;
+}
+.rtm-status-severity-minor,
+.rtm-status-defect-fixed,
+.rtm-status-defect-retest {
+  background: #e7f0fc;
+  color: #356aa4;
+}
+.rtm-status-defect-closed {
+  background: #e4f3eb;
+  color: #30754d;
+}
+.rtm-status-severity-trivial,
+.rtm-status-defect-won-t-fix {
+  background: #f0edf4;
+  color: #786585;
+}
+.rtm-run-defects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.rtm-run-defects .rtm-status {
+  border: 0;
+  cursor: pointer;
+}
+.rtm-defect-links ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rtm-defect-links li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.rtm-case-linked .rtm-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

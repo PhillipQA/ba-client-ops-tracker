@@ -13,6 +13,8 @@ import { ArrowLeft, CheckCheck, Lock, Paperclip, Pencil, Play, Plus, RotateCcw, 
 import { orderedRequirements, type MatrixVerdicts, type RtmMatrix } from './rtm'
 import { casesForRequirement, TEST_CASE_TYPES, type RtmTestCase } from './testCases'
 import { LatestResult, Modal, request, statusClass, type TestCaseStore } from './TestCases'
+import { defectFromResult, isOpenDefect, type RtmDefect } from './defects'
+import type { DefectEditorState, DefectStore } from './Defects'
 import {
   CASE_RESULTS,
   caseResult,
@@ -106,10 +108,11 @@ export function useRtmTestRuns(matrixId: string | undefined, onResults?: () => v
     async open(runId: string) {
       return (await request(`${RUNS}/${runId}`)) as { run: TestRun; results: TestResult[] }
     },
+    /** Saves a case's result; with the defects a retest closed or reopened. */
     async record(run: TestRun, caseId: string, body: { steps: StepResult[]; note: string; revision: number }) {
       const result = await request(`${RUNS}/${run.id}/results/${caseId}`, 'PUT', body)
       changed()
-      return result.result as TestResult
+      return { result: result.result as TestResult, defects: (result.defects || []) as RtmDefect[] }
     },
     async attach(run: TestRun, caseId: string, file: File) {
       if (file.size > 10 * 1024 * 1024) throw new Error('Evidence files must be 10 MB or smaller.')
@@ -185,6 +188,8 @@ export function TestRunsTab({
   writable,
   currentUserId,
   onNotice,
+  defects,
+  onDefect,
 }: {
   matrix: RtmMatrix
   people: Person[]
@@ -193,6 +198,9 @@ export function TestRunsTab({
   writable: boolean
   currentUserId?: string
   onNotice: (message: string) => void
+  /** The RTM's defects, when available: shown per case, and raised from a failed case. */
+  defects?: DefectStore
+  onDefect?: (editor: DefectEditorState) => void
 }) {
   const [openId, setOpenId] = useState(''),
     [editor, setEditor] = useState<{ run?: TestRun; preset?: TestRunFields; retestOf?: string } | null>(null),
@@ -239,6 +247,8 @@ export function TestRunsTab({
           runs={runs}
           writable={writable}
           currentUserId={currentUserId}
+          defects={defects}
+          onDefect={onDefect}
           onBack={() => setOpenId('')}
           onEdit={() => setEditor({ run: open })}
           onRetest={(caseIds, testers) =>
@@ -351,6 +361,8 @@ function RunDetail({
   runs,
   writable,
   currentUserId,
+  defects,
+  onDefect,
   onBack,
   onEdit,
   onRetest,
@@ -363,6 +375,8 @@ function RunDetail({
   runs: RunStore
   writable: boolean
   currentUserId?: string
+  defects?: DefectStore
+  onDefect?: (editor: DefectEditorState) => void
   onBack: () => void
   onEdit: () => void
   onRetest: (caseIds: string[], testers: Record<string, string>) => void
@@ -418,6 +432,17 @@ function RunDetail({
       setBusy(false)
     }
   }
+  const defectsOf = (caseId: string) =>
+    (defects?.ready ? defects.defects : []).filter(defect => defect.links.some(link => link.caseId === caseId))
+  const raise = (testCase: RtmTestCase) =>
+    onDefect?.({
+      draft: defectFromResult(run, testCase, results[testCase.id]),
+      raisedFrom: `${testCase.code} in ${run.name}`,
+    })
+  const canRaise = (caseId: string) =>
+    Boolean(writable && onDefect && defects?.ready) &&
+    ['Failed', 'Blocked'].includes(statusOf(caseId)) &&
+    !defectsOf(caseId).some(defect => isOpenDefect(defect.status))
   const index = running ? shown.findIndex(item => item.id === running) : -1
   const runningCase = running ? byId.get(running) : undefined
   return (
@@ -540,6 +565,7 @@ function RunDetail({
               <th>Tester</th>
               <th>Result</th>
               <th>Run by</th>
+              {defects?.ready && <th>Defects</th>}
               <th aria-label="Run or view" />
             </tr>
           </thead>
@@ -566,6 +592,33 @@ function RunDetail({
                       ? `${found.executedByName} · ${new Date(found.executedAt).toLocaleString()}`
                       : '—'}
                   </td>
+                  {defects?.ready && (
+                    <td>
+                      <div className="rtm-run-defects">
+                        {defectsOf(item.id).map(defect => (
+                          <button
+                            key={defect.id}
+                            type="button"
+                            className={statusClass(`defect ${defect.status}`)}
+                            title={`${defect.title} · ${defect.status}`}
+                            onClick={() => onDefect?.({ id: defect.id })}
+                          >
+                            {defect.code}
+                          </button>
+                        ))}
+                        {canRaise(item.id) && (
+                          <button
+                            type="button"
+                            className="secondary compact"
+                            aria-label={`Raise defect for ${item.code}`}
+                            onClick={() => raise(item)}
+                          >
+                            Raise defect
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                   <td>
                     <button
                       type="button"
@@ -601,6 +654,11 @@ function RunDetail({
           hasNext={index >= 0 && index < shown.length - 1}
           hasPrevious={index > 0}
           onResult={saved => setResults(current => ({ ...current, [saved.caseId]: saved }))}
+          onDefects={changed => {
+            if (!changed.length) return
+            defects?.apply(changed)
+            onNotice(changed.map(defect => `${defect.code} ${defect.status.toLowerCase()} by this retest.`).join(' '))
+          }}
           onMove={by => {
             const next = shown[index + by]
             setRunning(next ? next.id : '')
@@ -644,6 +702,7 @@ function RunCase({
   hasNext,
   hasPrevious,
   onResult,
+  onDefects,
   onMove,
   onClose,
 }: {
@@ -657,6 +716,7 @@ function RunCase({
   hasNext: boolean
   hasPrevious: boolean
   onResult: (result: TestResult) => void
+  onDefects: (changed: RtmDefect[]) => void
   onMove: (by: number) => void
   onClose: () => void
 }) {
@@ -691,7 +751,8 @@ function RunCase({
     setError('')
     try {
       const saved = await runs.record(run, testCase.id, { steps: marks, note, revision: result?.revision || 0 })
-      onResult(saved)
+      onResult(saved.result)
+      onDefects(saved.defects)
       setDirty(false)
       setBusy(false)
       if (then === 'next') onMove(1)

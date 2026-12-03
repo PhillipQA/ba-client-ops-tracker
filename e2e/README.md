@@ -19,6 +19,7 @@ uniquely named records, and the tests run one at a time.
 | `12-work-hub-dochub` | Work Hub › DocHub opens; without a company DocHub account it says how to set one up |
 | `13-rtm-test-cases` | Requirements & Traceability › Test cases: a requirement without a case is a gap until one is added |
 | `14-rtm-test-runs` | Requirements & Traceability › Test runs: a failed case fails the requirement's Testing stage; a retest on the next build passes it |
+| `15-rtm-defects` | Requirements & Traceability › Defects: a defect raised from a failed case closes when its retest passes |
 
 ## Screenshots
 
