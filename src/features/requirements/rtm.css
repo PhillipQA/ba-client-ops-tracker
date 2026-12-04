@@ -2162,3 +2162,77 @@
     display: none;
   }
 }
+
+/* Test runs › Import automated results */
+.rtm-import-file {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--rtm-border);
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.rtm-import-file:focus-within {
+  outline: 2px solid var(--accent, #4f7cff);
+}
+.rtm-dialog .rtm-import-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.rtm-import-review {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.rtm-import-tests {
+  display: grid;
+  gap: 4px;
+  max-height: 340px;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--rtm-border);
+  border-radius: 10px;
+}
+.rtm-import-tests li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(180px, 34%);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+.rtm-import-tests li + li {
+  border-top: 1px solid var(--rtm-border);
+}
+.rtm-import-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rtm-import-name small {
+  color: var(--rtm-muted);
+  font-size: 11px;
+}
+.rtm-status-skipped {
+  background: #f0edf4;
+  color: #786585;
+}
+@media (max-width: 760px) {
+  .rtm-import-tests li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .rtm-import-tests select {
+    grid-column: 1 / -1;
+  }
+}

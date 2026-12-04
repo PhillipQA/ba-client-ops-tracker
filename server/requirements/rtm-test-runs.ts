@@ -3,6 +3,7 @@ import type { Express } from 'express'
 import type { RtmMatrix, MatrixVerdicts } from '../../src/features/requirements/rtm'
 import { TestCaseError, type RtmTestCase } from '../../src/features/requirements/testCases'
 import {
+  caseResult,
   cleanResult,
   cleanRun,
   isRecorded,
@@ -27,6 +28,7 @@ import {
 } from '../tasks/evidence-files'
 import { rtmRouteKit, type RtmRouteDeps, type RtmUser } from './rtm-routes'
 import { settleDefects } from './rtm-defects'
+import { cleanImport, importedSteps } from '../../src/features/requirements/testImport'
 
 /**
  * RTM test runs (Requirements & Traceability › Test runs): runs of an RTM's test cases against a build, one result per
@@ -215,6 +217,40 @@ export function registerRtmTestRunRoutes(app: Express, deps: Deps) {
           .insert({ tenant_id: user.organizationId, run_id: result.runId, case_id: result.caseId, ...row })
     check(r.error)
   }
+  /** A new open run of the RTM, with its release found by name or added. Call it inside the RTM's runs lock. */
+  async function newRun(user: RtmUser, matrixId: string, fields: ReturnType<typeof cleanRun>, retestOf: string) {
+    const release = await releaseFor(user, matrixId, fields.release, await releasesOf(user, matrixId))
+    const at = now()
+    const run: TestRun = {
+      ...fields,
+      release: release?.name || '',
+      id: randomUUID(),
+      matrixId: matrixId,
+      releaseId: release?.id || '',
+      status: 'Open',
+      retestOf,
+      revision: 1,
+      createdAt: at,
+      createdBy: user.id,
+      createdByName: name(user),
+      updatedAt: at,
+      updatedBy: user.id,
+      updatedByName: name(user),
+    }
+    check(
+      (
+        await db.from('tenant_test_runs').insert({
+          tenant_id: user.organizationId,
+          id: run.id,
+          matrix_id: matrixId,
+          release_id: release?.id || null,
+          data: run,
+          updated_at: at,
+        })
+      ).error,
+    )
+    return { run, release }
+  }
   const drive = async (tenantId: string) => {
     const filer = deps.drive?.()
     if (!filer?.store || !filer.read || !filer.trash || !(await filer.ready(tenantId).catch(() => false)))
@@ -281,39 +317,106 @@ export function registerRtmTestRunRoutes(app: Express, deps: Deps) {
         const retestOf = String(req.body?.retestOf || '')
         if (retestOf && !runs.some(run => run.id === retestOf))
           throw new TestCaseError('The run to retest was deleted.', 404)
-        const release = await releaseFor(user, matrix.id, fields.release, await releasesOf(user, matrix.id))
-        const at = now()
-        const run: TestRun = {
-          ...fields,
-          release: release?.name || '',
-          id: randomUUID(),
-          matrixId: matrix.id,
-          releaseId: release?.id || '',
-          status: 'Open',
-          retestOf,
-          revision: 1,
-          createdAt: at,
-          createdBy: user.id,
-          createdByName: name(user),
-          updatedAt: at,
-          updatedBy: user.id,
-          updatedByName: name(user),
-        }
-        check(
-          (
-            await db.from('tenant_test_runs').insert({
-              tenant_id: user.organizationId,
-              id: run.id,
-              matrix_id: matrix.id,
-              release_id: release?.id || null,
-              data: run,
-              updated_at: at,
-            })
-          ).error,
-        )
-        return { run, release }
+        return newRun(user, matrix.id, fields, retestOf)
       })
       res.status(201).json(saved)
+    }),
+  )
+  /**
+   * Automated results (Import results): a new run of the matched cases with a result each, read from a JUnit XML or
+   * Playwright JSON report in the browser (testImport.ts). Defects waiting for a retest of these cases close or reopen,
+   * as for a result recorded by hand.
+   */
+  app.post(
+    '/api/requirements/test-runs/import',
+    ...scope,
+    route(async (req, res) => {
+      const user = who(req)
+      const { matrix, people } = await matrixFor(user, req.body?.matrixId, 'write')
+      const cases = await casesOf(user, matrix.id)
+      const imported = cleanImport(req.body, cases)
+      const fields = cleanRun(
+        { ...(req.body?.run || {}), caseIds: imported.results.map(item => item.caseId), testers: {} },
+        new Set(cases.filter(runnable).map(item => item.id)),
+        people,
+      )
+      const saved = await locked(`${user.organizationId}:${matrix.id}:runs`, async () => {
+        const created = await newRun(user, matrix.id, fields, '')
+        const at = now()
+        const results = imported.results.map(item => {
+          const testCase = cases.find(one => one.id === item.caseId)!
+          const steps = importedSteps(testCase.steps, item)
+          const result: TestResult = {
+            ...blankResult(created.run, testCase),
+            steps,
+            status: caseResult(steps),
+            note: item.note,
+            revision: 1,
+            executedAt: at,
+            executedBy: user.id,
+            executedByName: name(user),
+          }
+          return result
+        })
+        for (let start = 0; start < results.length; start += 200)
+          check(
+            (
+              await db.from('tenant_test_results').insert(
+                results.slice(start, start + 200).map(result => ({
+                  tenant_id: user.organizationId,
+                  run_id: result.runId,
+                  case_id: result.caseId,
+                  matrix_id: result.matrixId,
+                  status: result.status,
+                  data: result,
+                  updated_at: at,
+                })),
+              )
+            ).error,
+          )
+        return { ...created, results }
+      })
+      // The retest loop, for the cases that defects are linked to.
+      const linked = await db
+        .from('tenant_defects')
+        .select('id,data')
+        .eq('tenant_id', user.organizationId)
+        .eq('matrix_id', matrix.id)
+      const watched = new Set<string>(
+        linked.error
+          ? []
+          : (linked.data || []).flatMap((row: any) =>
+              (Array.isArray(row.data?.links) ? row.data.links : []).map((link: any) => String(link?.caseId || '')),
+            ),
+      )
+      const defects: Awaited<ReturnType<typeof settleDefects>> = []
+      if (watched.size) {
+        const latest = latestResults(await linesOf(user, { matrixId: matrix.id }))
+        for (const result of saved.results)
+          if (watched.has(result.caseId) && isRecorded(result.status))
+            defects.push(
+              ...(await settleDefects({
+                db,
+                tenantId: user.organizationId,
+                matrixId: matrix.id,
+                caseId: result.caseId,
+                status: result.status,
+                latest,
+                byName: name(user),
+                at: result.executedAt,
+              })),
+            )
+      }
+      res.status(201).json({
+        run: saved.run,
+        release: saved.release,
+        counts: {
+          passed: saved.results.filter(result => result.status === 'Passed').length,
+          failed: saved.results.filter(result => result.status === 'Failed').length,
+          skipped: saved.results.filter(result => result.status === 'Skipped').length,
+        },
+        defects,
+      })
     }),
   )
   app.put(
