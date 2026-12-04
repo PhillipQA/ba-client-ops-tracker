@@ -11,6 +11,12 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### DocHub: documents uploaded from the tracker can be sent with DocHub's Send Request again
+- **No database update.**
+- **The bug**: after an upload, the tracker also created an unsent signing draft in DocHub through its API. DocHub's own **Send Request** makes a new request from the document's recipients, and on a document that already has one it fails with *Validation failed* (HTTP 422), so nobody was invited. Documents uploaded straight to DocHub have no draft, which is why they sent fine.
+- **Now** the tracker uploads the document and adds the signers (name and email) as recipients, and stops there. Place a signature field for each signer and press Send Request in DocHub; the tracker finds the request on the document and follows it as before (sent, viewed, signed, reminders, signed PDF to Drive).
+- **Documents already stuck** (status *Unsent signing draft*): delete that draft request in DocHub, then press Send Request. The card says so.
+
 ### Requirements & Traceability: import automated test results into a test run
 - **No database update.** An imported run is an ordinary run (schema v49), with one result per case.
 - **Import results** on an RTM's Test runs tab: choose a **JUnit XML** report (written by Playwright, Cypress, Jest, pytest, JUnit, TestNG and most other test tools) or a **Playwright JSON** report. It is read in the browser; nothing but the matched results is sent.
