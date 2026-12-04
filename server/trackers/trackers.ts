@@ -13,6 +13,7 @@
  * - tracker-source-routes.ts, tracker-routes.ts, tracker-column-routes.ts, tracker-row-routes.ts: the HTTP routes
  * - tracker-comments.ts: comments on rows, with @mentions
  * - tracker-qa-tests.ts: tests of backlog tickets (QA ticket queue trackers)
+ * - tracker-qa-dashboard.ts: QA ticket queues on the QA dashboard (Requirements & Traceability)
  * - tracker-reminders.ts: date reminders, checked every morning
  * - tracker-automations.ts: when → then automations, run after a row is saved
  * - tracker-git-tickets.ts: GIT Trackers, tickets added from Work Hub and the rows and Tasks they make
@@ -35,6 +36,7 @@ import { trackerColumnRoutes } from './tracker-column-routes'
 import { trackerRowRoutes } from './tracker-row-routes'
 import { trackerCommentRoutes } from './tracker-comments'
 import { trackerQaTestRoutes } from './tracker-qa-tests'
+import { trackerQaDashboardRoutes } from './tracker-qa-dashboard'
 import { trackerReminders } from './tracker-reminders'
 import { trackerAutomations } from './tracker-automations'
 import { trackerRollupRoutes } from './tracker-rollup'
@@ -66,6 +68,7 @@ export function registerTrackerRoutes(app: Express, deps: Deps) {
   })
   // QA ticket queues: each test of a ticket, kept in the row's history.
   trackerQaTestRoutes(app, core)
+  trackerQaDashboardRoutes(app, core)
   const { db, check, trackerVisibleIn, workspace, trackerOut, rowOut, columnsOf } = core
   const { allRows } = sheetAccess
   const seedsRows = trackerSeedsRows(deps, core, sheetAccess, sheetWrite)

@@ -11,6 +11,15 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Requirements & Traceability: QA dashboard across RTMs and QA ticket queues
+- **No database update.** Reads what test cases, runs, releases, defects (schema v49, v50 when there) and QA ticket queues already keep. Before v50 the defect numbers show *Needs database update v50*.
+- **QA dashboard** button on the Requirements & Traceability list: one page for every RTM you can see (archived ones left out) and, with Trackers, every QA ticket queue, filtered by client and project.
+- **Totals**: pass rate (latest result of each active case), **first-time pass** (cases and tickets whose first test passed), **retests** (tests after an item's first), open defects (Critical and Major named), releases ready (the newest release of each RTM against its exit criteria), and tickets waiting (Ready for QA or To retest).
+- **Testing, last 14 days**: passed, failed and blocked tests per day from RTM runs and ticket tests, with a tooltip per day and the same numbers as a table. Failed is hatched as well as red, so it is told from passed without colour.
+- **RTMs**, worst first (failed, then blocked, then open Critical defects): requirements passed, pass rate, first-time pass, retests, failed, blocked, not run, open defects, and the newest release with its criteria met and last Go / No-go. The name opens the RTM.
+- **QA ticket queues**: waiting (and how long the oldest has waited, from Ready since), testing, failed, blocked, passed, first-time pass, retests, tests this week.
+- [src/features/requirements/qaDashboard.ts](src/features/requirements/qaDashboard.ts), [src/features/requirements/QaDashboard.tsx](src/features/requirements/QaDashboard.tsx), [server/requirements/rtm-qa-dashboard.ts](server/requirements/rtm-qa-dashboard.ts), [server/trackers/tracker-qa-dashboard.ts](server/trackers/tracker-qa-dashboard.ts).
+
 ### CI: build number counts merges again; E2E screenshots no longer conflict between pull requests
 - **No database update.**
 - **Build number** was stuck at B135: since December 2, 2026 GitHub blocks `pull_request_target` workflows in public repositories by default, so *Build number* failed at startup after #259 and #262. It now runs on the push of the merge commit to main (`Merge pull request #N …`), which that block and `[skip ci]` don't affect. Direct pushes to main are not counted; a pull request that changes [src/shared/version.ts](src/shared/version.ts) still sets the number itself.
