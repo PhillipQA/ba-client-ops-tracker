@@ -1137,6 +1137,7 @@ export default function WorkHub({
               projects={projects}
               tasks={tasks}
               currentUser={currentUser}
+              accounts={accounts}
               canUpload={canUploadDocHub}
               canCreateTasks={canCreateTasks}
               onOpenTask={onOpenTask}

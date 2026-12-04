@@ -21,6 +21,7 @@ export default function WorkHubDocHub({
   projects,
   tasks,
   currentUser,
+  accounts,
   canUpload,
   canCreateTasks,
   onOpenTask,
@@ -30,6 +31,8 @@ export default function WorkHubDocHub({
   projects: Project[]
   tasks: WorkItem[]
   currentUser: UserAccount
+  /** Teammates, for filling in signers' emails. */
+  accounts?: UserAccount[]
   /** Document Creation write access: upload and track. */
   canUpload: boolean
   /** Task write access: make a new task or subtask for a document. */
@@ -359,6 +362,7 @@ export default function WorkHubDocHub({
       {uploading && (
         <DocHubUploadDialog
           scope={scope}
+          accounts={accounts}
           canCreateTasks={canCreateTasks}
           onClose={() => {
             setUploading(false)
