@@ -7,7 +7,7 @@ import { SuggestionList, suggestionStatus } from './SuggestionList'
 import '../../features/email/emailComposer.css'
 
 /**
- * A name field that knows people's email addresses, for signatories in Document Creation.
+ * A name field that knows people's email addresses, for signatories in Document Creation and signers in DocHub.
  *  - While typing, people with a matching name are suggested. Choosing one fills in the name and the email.
  *  - When a typed name is exactly one known person and the email is still empty, the email is filled in.
  *  - If nobody matches, nothing is filled in. An email filled in this way is cleared again if the name is changed to someone else.
@@ -23,6 +23,8 @@ type Props = {
   local: Suggestion[]
   maxLength?: number
   placeholder?: string
+  /** Keep the label for screen readers only, for a field in a row of bare inputs (DocHub signers). */
+  hideLabel?: boolean
 }
 
 const DELAY_MS = 180
@@ -58,7 +60,17 @@ function loadSeedsDirectory(): Promise<Suggestion[]> {
 
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
-export function PersonNameInput({ label, value, email, onName, onEmail, local, maxLength, placeholder }: Props) {
+export function PersonNameInput({
+  label,
+  value,
+  email,
+  onName,
+  onEmail,
+  local,
+  maxLength,
+  placeholder,
+  hideLabel,
+}: Props) {
   const id = useId(),
     listId = `${id}-list`
   const [remote, setRemote] = useState<Suggestion[]>([])
@@ -211,7 +223,7 @@ export function PersonNameInput({ label, value, email, onName, onEmail, local, m
     <div className="person-field">
       <div className="person-anchor">
         <label>
-          {label}
+          {hideLabel ? <span className="email-sr">{label}</span> : label}
           <input
             id={id}
             value={value}

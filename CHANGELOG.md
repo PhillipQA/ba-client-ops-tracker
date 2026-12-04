@@ -11,11 +11,9 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
-### DocHub: documents uploaded from the tracker can be sent with DocHub's Send Request again
+### Work Hub › DocHub: signers' emails filled in from their names
 - **No database update.**
-- **The bug**: after an upload, the tracker also created an unsent signing draft in DocHub through its API. DocHub's own **Send Request** makes a new request from the document's recipients, and on a document that already has one it fails with *Validation failed* (HTTP 422), so nobody was invited. Documents uploaded straight to DocHub have no draft, which is why they sent fine.
-- **Now** the tracker uploads the document and adds the signers (name and email) as recipients, and stops there. Place a signature field for each signer and press Send Request in DocHub; the tracker finds the request on the document and follows it as before (sent, viewed, signed, reminders, signed PDF to Drive).
-- **Documents already stuck** (status *Unsent signing draft*): delete that draft request in DocHub, then press Send Request. The card says so.
+- **Upload to DocHub** › Signers and follow-up: the name field now works like the signatory names in Document Creation and Sign-off. While you type, people with a matching name are suggested (client contacts, teammates, the Seeds directory and your contacts), and choosing one fills in the email. A full name with exactly one known address fills it in when you leave the field. A name with two different addresses is left for you to choose, and an email filled in this way is cleared if the name changes. An email you type yourself is never changed.
 
 ### Requirements & Traceability: import automated test results into a test run
 - **No database update.** An imported run is an ordinary run (schema v49), with one result per case.

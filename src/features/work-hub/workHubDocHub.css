@@ -333,7 +333,12 @@
   display: grid;
   grid-template-columns: 1fr 1.3fr 34px;
   gap: 6px;
-  align-items: center;
+  /* Top, so "Email filled in from your contacts" under a name doesn't shift the email and remove button. */
+  align-items: start;
+}
+.dochub-hub-signer .person-field label {
+  display: block;
+  margin: 0;
 }
 .dochub-hub-done {
   display: grid;
