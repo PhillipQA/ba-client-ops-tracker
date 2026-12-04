@@ -4824,3 +4824,69 @@ span.trk-git-badge:not(.trk-chip) {
     grid-column: 2;
   }
 }
+
+/* QA ticket queue: checks drafted by Jarvis */
+.trk-qa-jarvis-open {
+  display: flex;
+}
+.trk-qa-jarvis {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--k-border);
+  border-radius: 12px;
+  background: var(--k-soft);
+}
+.trk-qa-jarvis > label {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.trk-qa-jarvis-hint {
+  margin: 0;
+  color: var(--k-muted);
+  font-size: 12px;
+}
+.trk-qa-jarvis-checks {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trk-qa-jarvis-checks label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.trk-qa .trk-qa-jarvis-checks input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin-top: 2px;
+  padding: 0;
+}
+.trk-qa-jarvis-checks span {
+  display: grid;
+  gap: 2px;
+}
+.trk-qa-jarvis-checks strong {
+  font-weight: 600;
+}
+.trk-qa-jarvis-checks small {
+  color: var(--k-muted);
+  font-size: 12px;
+}
+.trk-qa-jarvis-questions {
+  display: grid;
+  gap: 4px;
+  font-size: 12.5px;
+}
+.trk-qa-jarvis-questions ul {
+  margin: 0;
+  padding-left: 18px;
+}

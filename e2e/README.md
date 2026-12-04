@@ -24,6 +24,7 @@ uniquely named records, and the tests run one at a time.
 | `17-rtm-suggest-test-cases` | Requirements & Traceability › Suggest with AI (Document Agent stubbed): review suggestions, keep one, saved as Draft |
 | `18-qa-ticket-queue` | Trackers › QA ticket queue: add a ticket, fail a check in the Test view, retest after the fix and pass |
 | `19-qa-dashboard` | Requirements & Traceability › QA dashboard: a case that failed and passed its retest shows 100% pass rate, 0% first-time pass, 1 retest and both tests in today's bar |
+| `20-qa-jarvis-checklist` | Trackers › QA ticket queue › Draft checks with Jarvis (Jarvis stubbed): keep two of three drafted checks, use them, pass the ticket |
 
 ## Screenshots
 

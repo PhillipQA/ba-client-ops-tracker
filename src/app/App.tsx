@@ -682,6 +682,11 @@ function App() {
                   onMoveTasks={canWriteTasks && hasModule('items') ? moveTrackerTasks : undefined}
                   onTasksChanged={() => refreshWorkspace(false)}
                   currentUserId={currentUser?.id}
+                  canAskJarvis={
+                    hasModule('ai') &&
+                    Boolean(currentUser) &&
+                    (currentUser?.role !== 'Viewer' || Boolean((currentUser as { askAi?: boolean }).askAi))
+                  }
                 />
               )}
               {hasModule('documents') && documentsSeen.current && (

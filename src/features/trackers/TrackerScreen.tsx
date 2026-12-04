@@ -130,6 +130,8 @@ type Props = {
   onTasksChanged?: () => Promise<void>
   /** The person using the tracker: new tasks are assigned to them. */
   currentUserId?: string
+  /** Jarvis can draft checks in the Test view of a QA ticket queue. */
+  canAskJarvis?: boolean
   /** Said once when the tracker opens, such as how many tasks were made with it. */
   startNote?: string
   /** The list of trackers on the home screen needs a refresh. */
@@ -2804,6 +2806,7 @@ export default function TrackerScreen(props: Props) {
             onAddTicket={cells => addRow(cells, false)}
             onOpenRow={row => setDrawerId(row.id)}
             onOpenTask={props.onOpenTask}
+            canAskJarvis={props.canAskJarvis}
           />
         </section>
       )}

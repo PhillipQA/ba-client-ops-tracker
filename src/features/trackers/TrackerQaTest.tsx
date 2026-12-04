@@ -3,7 +3,17 @@
 // with the ticket's task, a comment to paste into the ticket, and the earlier tests. Finishing a test keeps it in the
 // row's history and sets the row's QA status, build, retests and last-tested date (see qaTickets.ts).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCheck, ClipboardCopy, ExternalLink, Paperclip, Play, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import {
+  CheckCheck,
+  ClipboardCopy,
+  ExternalLink,
+  Paperclip,
+  Play,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react'
 import type { Cell, OptionColor, TrackerColumn, TrackerRow } from './trackerModel'
 import {
   cellsAfterTest,
@@ -21,6 +31,7 @@ import {
   type QaTest,
 } from './qaTickets'
 import { trackerApi } from './trackerApi'
+import { AI_CHECKLIST_LIMITS, type DraftedChecklist } from './qaChecklistAi'
 import { Pill } from './trackerUi'
 import { requestJson } from '../../shared/http'
 
@@ -39,6 +50,7 @@ export default function TrackerQaTest({
   onAddTicket,
   onOpenRow,
   onOpenTask,
+  canAskJarvis = false,
 }: {
   trackerId: string
   columns: TrackerColumn[]
@@ -46,6 +58,8 @@ export default function TrackerQaTest({
   canEdit: boolean
   today: string
   me?: Person
+  /** Jarvis can draft checks for the ticket. */
+  canAskJarvis?: boolean
   onEditCells: (row: TrackerRow, cells: Record<string, Cell>) => void
   /** Adds the ticket's row; the new row's id when it was added. */
   onAddTicket: (cells: Record<string, Cell>) => Promise<string | undefined>
@@ -118,6 +132,7 @@ export default function TrackerQaTest({
             onEditCells={onEditCells}
             onOpenRow={onOpenRow}
             onOpenTask={onOpenTask}
+            canAskJarvis={canAskJarvis}
           />
         ) : (
           <section className="trk-qa-ticket trk-qa-empty">
@@ -176,6 +191,148 @@ function QueueItems({
   )
 }
 
+const JARVIS_LIST = 'jarvis'
+
+/** Draft with Jarvis: an optional note, then the drafted checks to keep (all ticked to start) and questions to ask. */
+function JarvisChecklist({
+  trackerId,
+  rowId,
+  build,
+  environment,
+  marked,
+  onUse,
+}: {
+  trackerId: string
+  rowId: string
+  build: string
+  environment: string
+  /** Some checks already have a result, so replacing them asks first. */
+  marked: boolean
+  onUse: (checks: DraftedChecklist['checks'], how: 'replace' | 'add') => void
+}) {
+  const [open, setOpen] = useState(false),
+    [note, setNote] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [draft, setDraft] = useState<DraftedChecklist | null>(null),
+    [keep, setKeep] = useState<boolean[]>([])
+  const pending = useRef<AbortController | undefined>(undefined)
+  useEffect(() => () => pending.current?.abort(), [])
+  const close = () => {
+    pending.current?.abort()
+    setOpen(false)
+    setDraft(null)
+    setError('')
+    setBusy(false)
+  }
+  const ask = async () => {
+    if (busy) return
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
+    setBusy(true)
+    setError('')
+    setDraft(null)
+    try {
+      const result = await trackerApi.qaChecklist(trackerId, rowId, { note, build, environment }, controller.signal)
+      setDraft(result)
+      setKeep(result.checks.map(() => true))
+    } catch (e) {
+      if (!controller.signal.aborted) setError((e as Error).message)
+    } finally {
+      if (!controller.signal.aborted) setBusy(false)
+    }
+  }
+  const kept = draft ? draft.checks.filter((_, index) => keep[index]) : []
+  const use = (how: 'replace' | 'add') => {
+    if (!kept.length) return
+    if (how === 'replace' && marked && !window.confirm('Replace the checks, and the results you marked, with these?'))
+      return
+    onUse(kept, how)
+    close()
+  }
+  if (!open)
+    return (
+      <div className="trk-qa-jarvis-open">
+        <button type="button" className="trk-button" onClick={() => setOpen(true)}>
+          <Sparkles size={14} aria-hidden="true" /> Draft checks with Jarvis
+        </button>
+      </div>
+    )
+  return (
+    <section className="trk-qa-jarvis" aria-label="Draft checks with Jarvis">
+      <label>
+        What should Jarvis focus on? (optional)
+        <textarea
+          rows={2}
+          value={note}
+          maxLength={AI_CHECKLIST_LIMITS.note}
+          placeholder="e.g. senior and PWD discounts on partial refunds"
+          onChange={e => setNote(e.target.value)}
+        />
+      </label>
+      <p className="trk-qa-jarvis-hint">
+        Jarvis gets this ticket's ID, title, type, description, build and environment. Nothing changes until you use the
+        checks.
+      </p>
+      <div className="trk-qa-tools">
+        <button type="button" className="trk-button primary" disabled={busy} onClick={() => void ask()}>
+          <Sparkles size={14} aria-hidden="true" />{' '}
+          {busy ? 'Jarvis is drafting…' : draft ? 'Draft again' : 'Draft checks'}
+        </button>
+        <button type="button" className="trk-button" onClick={close}>
+          Cancel
+        </button>
+      </div>
+      {error && (
+        <p className="trk-qa-error" role="alert">
+          {error}
+        </p>
+      )}
+      {draft && (
+        <>
+          <ul className="trk-qa-jarvis-checks" aria-label="Drafted checks">
+            {draft.checks.map((item, index) => (
+              <li key={`${index}:${item.check}`}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={keep[index] ?? false}
+                    onChange={e => setKeep(list => list.map((value, i) => (i === index ? e.target.checked : value)))}
+                    aria-label={`Keep: ${item.check}`}
+                  />
+                  <span>
+                    <strong>{item.check}</strong>
+                    {item.expected && <small>{`Expected: ${item.expected}`}</small>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {draft.questions.length > 0 && (
+            <div className="trk-qa-jarvis-questions" aria-label="Questions for the developer" role="note">
+              <strong>Questions for the developer</strong>
+              <ul>
+                {draft.questions.map(question => (
+                  <li key={question}>{question}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="trk-qa-tools">
+            <button type="button" className="trk-button primary" disabled={!kept.length} onClick={() => use('replace')}>
+              {`Use these ${kept.length} check${kept.length === 1 ? '' : 's'}`}
+            </button>
+            <button type="button" className="trk-button" disabled={!kept.length} onClick={() => use('add')}>
+              Add to the current checks
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 const fromList = (id: string): QaCheck[] =>
   (QA_CHECKLISTS.find(list => list.id === id) || QA_CHECKLISTS[0]).checks.map(item => ({
     ...item,
@@ -196,10 +353,12 @@ function TicketTest({
   onEditCells,
   onOpenRow,
   onOpenTask,
+  canAskJarvis,
 }: {
   trackerId: string
   columns: TrackerColumn[]
   row: TrackerRow
+  canAskJarvis: boolean
   canEdit: boolean
   today: string
   me?: Person
@@ -413,9 +572,26 @@ function TicketTest({
                     {list.name}
                   </option>
                 ))}
+                {listId === JARVIS_LIST && <option value={JARVIS_LIST}>Drafted by Jarvis</option>}
               </select>
             </label>
           </div>
+          {canTest && canAskJarvis && (
+            <JarvisChecklist
+              trackerId={trackerId}
+              rowId={row.id}
+              build={build}
+              environment={environment}
+              marked={checks.some(check => check.mark || check.actual)}
+              onUse={(drafted, how) => {
+                const fresh = drafted.map(item => ({ ...item, mark: '' as const, actual: '' }))
+                if (how === 'replace') {
+                  setListId(JARVIS_LIST)
+                  setChecks(fresh)
+                } else setChecks(list => [...list, ...fresh])
+              }}
+            />
+          )}
           <ol className="trk-qa-checks">
             {checks.map((check, index) => (
               <li key={index} className={check.mark === 'Fail' ? 'failed' : ''}>

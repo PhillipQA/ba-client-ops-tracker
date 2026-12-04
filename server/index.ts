@@ -7,6 +7,7 @@ import { registerRtmAiRoutes } from './documents/rtm-ai'
 import { registerRtmTestCaseRoutes } from './requirements/rtm-test-cases'
 import { registerRtmTestCaseAiRoutes } from './requirements/rtm-test-case-ai'
 import { runTenantAi } from './ai/tenant-ai'
+import { describeAiFailure } from './ai/ai-failure'
 import { registerRtmTestRunRoutes } from './requirements/rtm-test-runs'
 import { registerRtmDefectRoutes } from './requirements/rtm-defects'
 import { registerRtmReleaseRoutes } from './requirements/rtm-releases'
@@ -220,6 +221,17 @@ const trackers = registerTrackerRoutes(app, {
   load: loadTenantState,
   commit: (id, next, actor, reason, current) => commitServerWork(id, next, actor as SessionUser, reason, current),
   googleAccess: (tenantId, userId) => communications.googleAccess(tenantId, userId),
+  // Jarvis drafts checks for a ticket in a QA ticket queue's Test view.
+  jarvis: async (tenantId, instructions, input) => {
+    const ai = await aiAgents.active(tenantId, 'ba_assistant')
+    if (!ai) return null
+    try {
+      return await runTenantAi(ai.secret, ai.config, instructions, input, 45000, 4000)
+    } catch (error) {
+      console.error(describeAiFailure(error, 'Jarvis QA checklist').log)
+      throw error
+    }
+  },
   // Looked up when a Sheet is made: the Drive is set up further down, with the rest of communications.
   drive: {
     ready: tenantId => communications.driveFiler.ready(tenantId),
