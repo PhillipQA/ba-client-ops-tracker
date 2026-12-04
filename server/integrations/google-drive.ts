@@ -345,12 +345,24 @@ export type SheetJob = {
   /** The Google account that will fill and sync the Sheet; it is made an editor. */
   editorEmail: string
 }
-/** A file kept in a task's Drive folder but listed elsewhere (task evidence), not in the task's Drive files. */
-export type StoreJob = { tenantId: string; taskId: string; name: string; mimeType: string; bytes: Buffer }
+/**
+ * A file kept in Drive but listed elsewhere, not in a task's Drive files: in the task's folder (task evidence), or,
+ * without a task, under Client / Project and then `folders` (test run evidence). The same key is the same folder.
+ */
+export type StoreJob = {
+  tenantId: string
+  taskId?: string
+  clientId?: string
+  projectId?: string
+  folders?: DriveFolderStep[]
+  name: string
+  mimeType: string
+  bytes: Buffer
+}
 export type DriveFiler = {
   ready: (tenantId: string) => Promise<boolean>
   file: (job: FileJob) => Promise<FileResult>
-  /** Uploads into the task's Client / Project / Task / Subtask folder; the caller lists it. */
+  /** Uploads into the task's Client / Project / Task / Subtask folder, or Client / Project / folders; the caller lists it. */
   store?: (job: StoreJob) => Promise<{ fileId: string; url: string; path: string[] }>
   /** Bytes of a file the app put in Drive, refused above maxBytes. */
   read?: (tenantId: string, fileId: string, maxBytes: number) => Promise<Buffer>
@@ -1030,7 +1042,12 @@ export function registerDrive(app: Express, deps: Deps) {
   const storeInDrive = async (job: StoreJob) => {
     const state = (await deps.load(job.tenantId)).data
     if (!state) throw new IntegrationError('Workspace data is unavailable.', 503)
-    const steps = driveFolderPath(state, job.taskId)
+    const steps = job.taskId
+      ? driveFolderPath(state, job.taskId)
+      : [
+          ...driveSheetPath(state, job.clientId, job.projectId),
+          ...(job.folders || []).map(step => ({ key: step.key, name: driveName(step.name, 'Files') })),
+        ]
     const { drive, row, rootId } = await openDrive(job.tenantId)
     const resolved = await ensureDrivePath(drive, rootId, rootId === row.root_folder_id ? row.folders || {} : {}, steps)
     await saveFolders(job.tenantId, { root_folder_id: rootId, folders: resolved.folders })

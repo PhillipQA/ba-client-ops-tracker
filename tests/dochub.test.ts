@@ -15,7 +15,6 @@ import {
 import {
   applyDocumentToWorkspace,
   createDocHubService,
-  docHubListEntries,
   publicDocument,
   registerDocHubRoutes,
   registerDocHubWebhook,
@@ -46,7 +45,6 @@ function database() {
     from(table: string) {
       if (!tables.has(table)) tables.set(table, [])
       let filters: any[] = [],
-        inFilters: any[] = [],
         op = 'select',
         payload: any,
         single = false,
@@ -68,10 +66,6 @@ function database() {
         },
         eq(k: string, v: any) {
           filters.push([k, v])
-          return q
-        },
-        in(k: string, v: any[]) {
-          inFilters.push([k, v])
           return q
         },
         maybeSingle() {
@@ -103,8 +97,7 @@ function database() {
           try {
             queries.push({ table, columns, filters: copy(filters), op })
             const rows = tables.get(table)!,
-              match = (r: any) =>
-                filters.every(([k, v]) => field(r, k) === v) && inFilters.every(([k, v]) => v.includes(field(r, k)))
+              match = (r: any) => filters.every(([k, v]) => field(r, k) === v)
             if (op === 'upsert') {
               const old = rows.findIndex(r => r.tenant_id === payload.tenant_id && r.id === payload.id)
               if (old < 0) rows.push(copy(payload))
@@ -186,9 +179,6 @@ function fixture(options: { rejectDraft?: boolean; lostImport?: boolean } = {}) 
       importComplete: false,
       /** Documents deleted in DocHub: reading them answers 404. */
       deleted: new Set<string>(),
-      /** The account's document list (GET /documents). */
-      listed: [] as any[],
-      titles: {} as Record<string, string>,
     }
   const response = (body: any, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -218,7 +208,7 @@ function fixture(options: { rejectDraft?: boolean; lostImport?: boolean } = {}) 
     assert([keyA, keyB].includes(init.headers['X-API-Token']))
     const path = new URL(href).pathname,
       body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
-    if (path === '/api/v2/documents') return response({ data: remote.listed })
+    if (path === '/api/v2/documents') return response({ data: [] })
     if (path.endsWith('/s3-direct'))
       return response(
         {
@@ -245,7 +235,6 @@ function fixture(options: { rejectDraft?: boolean; lostImport?: boolean } = {}) 
       if (remote.deleted.has(id)) return response({ error: 'not found' }, 404)
       return response({
         id,
-        title: remote.titles[id],
         isTemplate: false,
         fullUrl: `https://dochub.com/d/${id}`,
         signRequestId: remote.signRequests[id] || (id === 'doc1' ? remote.signRequestId : null) || null,
@@ -1152,7 +1141,7 @@ test('an unsent draft can be removed without touching DocHub', async () => {
   assert.deepEqual(f.states.get(tenantA).items[0].docHubDocuments, [])
 })
 
-// Work Hub › DocHub: the Other type, uploads with a new task, documents found in DocHub, and tracking them.
+// Work Hub › DocHub: the Other type and uploads with a new task.
 const withProject = (f: ReturnType<typeof fixture>) => {
   for (const tenant of [tenantA, tenantB]) {
     const state = f.states.get(tenant)
@@ -1167,27 +1156,6 @@ test('Work Hub DocHub: an uploaded document can be of type Other; unknown types 
   const f = fixture()
   assert.equal(validatePreparation({ ...f.input, kind: 'Other' }).kind, 'Other')
   assert.throws(() => validatePreparation({ ...f.input, kind: 'Memo' }), /DRF, Sign-Off, Other/)
-})
-test('Work Hub DocHub: the DocHub document list is read tolerantly', () => {
-  const entries = docHubListEntries({
-    data: [
-      { id: 'doc1', attributes: { title: 'Older', createdAt: '2026-11-01T00:00:00Z', owner: { name: 'Ana' } } },
-      { id: 'doc2', title: 'Newer', created_at: '2026-12-01T00:00:00Z' },
-      { id: 'doc3', title: 'A template', isTemplate: true },
-      { id: 'x', title: 'Bad ID' },
-      { id: 'doc2', title: 'Duplicate' },
-    ],
-  })
-  assert.deepEqual(
-    entries.map((e: any) => [e.documentId, e.title, e.ownerName]),
-    [
-      ['doc2', 'Newer', ''],
-      ['doc1', 'Older', 'Ana'],
-    ],
-  )
-  assert.equal(entries[0].documentUrl, 'https://dochub.com/d/doc2')
-  assert.deepEqual(docHubListEntries([{ id: 'doc9', name: 'Plain array' }])[0].title, 'Plain array')
-  assert.deepEqual(docHubListEntries({ error: 'nope' }), [])
 })
 test('Work Hub DocHub: an upload with a new subtask makes it first, starting today, followed up the next working day', async () => {
   const f = withProject(fixture())
@@ -1227,132 +1195,4 @@ test('Work Hub DocHub: an upload with a new subtask makes it first, starting tod
     (e: any) => e.status === 409 && /already exists/.test(e.message),
   )
   assert.equal(f.db.tables.get('tenant_dochub_documents')!.length, 1)
-})
-test('Work Hub DocHub: documents found in DocHub leave out tracked ones; tracking adds nothing in DocHub', async () => {
-  const f = withProject(fixture())
-  const first = await f.service.prepare(tenantA, f.user, f.input)
-  f.remote.importComplete = true
-  await f.service.refresh(tenantA, first.id, true)
-  f.remote.listed = [
-    { id: 'doc1', title: 'DRF.pdf', createdAt: '2026-12-01T00:00:00Z' },
-    {
-      id: 'doc7',
-      title: 'Deployment approval – Ortigas.pdf',
-      createdAt: '2026-12-02T00:00:00Z',
-      owner: { name: 'Ana Reyes' },
-    },
-  ]
-  f.remote.titles.doc7 = 'Deployment approval – Ortigas.pdf'
-  const found = await f.service.untracked(tenantA)
-  assert.deepEqual(
-    found.map((e: any) => [e.documentId, e.ownerName]),
-    [['doc7', 'Ana Reyes']],
-  )
-  f.remote.signRequests.doc7 = 'sr7'
-  f.remote.status = 'IN_PROGRESS'
-  const preview = await f.service.preview(tenantA, 'doc7')
-  assert.equal(preview.status, 'SENT')
-  assert.deepEqual(preview.signers, [{ name: 'Signer', signed: false }])
-  assert(!JSON.stringify(preview).includes('signer@example.com'))
-  const before = f.calls.length
-  const id = randomUUID()
-  const doc = await f.service.track(tenantA, f.user, { id, documentId: 'doc7', kind: 'Sign-Off', taskId: 'task' })
-  const sinceTrack = f.calls.slice(before)
-  assert(!sinceTrack.some(c => c.method === 'POST'), 'tracking must not change anything in DocHub')
-  assert.equal(doc.tracked, true)
-  assert.equal(doc.status, 'SENT')
-  assert.equal(doc.title, 'Deployment approval – Ortigas.pdf')
-  assert.equal(doc.taskId, 'task')
-  assert.equal(doc.projectId, 'project')
-  assert.equal(doc.signers.length, 1)
-  assert(doc.followUpDate, 'already out for signature: the usual follow-up is set')
-  assert(doc.events.some((e: any) => e.message.includes('started tracking this document from DocHub')))
-  assert.deepEqual(await f.service.untracked(tenantA), [])
-  await assert.rejects(
-    () => f.service.track(tenantA, f.user, { id: randomUUID(), documentId: 'doc7', kind: 'Other', taskId: 'task' }),
-    (e: any) => e.status === 409,
-  )
-  // The same tracking request again (a lost answer) gives the same document.
-  assert.equal(
-    (await f.service.track(tenantA, f.user, { id, documentId: 'doc7', kind: 'Sign-Off', taskId: 'task' })).id,
-    id,
-  )
-  // The other account sees nothing of it.
-  await assert.rejects(
-    () => f.service.load(tenantB, id),
-    (e: any) => e.status === 404,
-  )
-})
-test('Work Hub DocHub: tracking with a new task starts it today without its own follow-up; a signed document sends no notification', async () => {
-  const f = withProject(fixture())
-  f.remote.signRequests.doc8 = 'sr8'
-  f.remote.status = 'FINALIZED'
-  f.remote.signed = true
-  const taskId = randomUUID()
-  const doc = await f.service.track(tenantA, f.user, {
-    id: randomUUID(),
-    documentId: 'doc8',
-    kind: 'DRF',
-    title: 'CR-104 DRF',
-    newTask: { id: taskId, kind: 'task', projectId: 'project', clientId: 'client', title: 'CR-104' },
-  })
-  const state = f.states.get(tenantA)
-  const made = state.items.find((item: any) => item.id === taskId)
-  assert.equal(made.startDate, '2026-12-04')
-  assert.equal(made.followUpDate, '')
-  assert.equal(doc.status, 'COMPLETED')
-  assert.equal(doc.taskId, taskId)
-  assert.equal(state.notifications.length, 0)
-  await assert.rejects(
-    () => f.service.track(tenantA, f.user, { id: randomUUID(), documentId: 'doc9', kind: 'DRF' }),
-    /Link the document/,
-  )
-  f.remote.deleted.add('doc9')
-  await assert.rejects(
-    () => f.service.track(tenantA, f.user, { id: randomUUID(), documentId: 'doc9', kind: 'DRF', taskId: 'task' }),
-    (e: any) => e.status === 404 && /not found in DocHub/.test(e.message),
-  )
-})
-test('Work Hub DocHub HTTP: everyone with DocHub access sees untracked documents; tracking needs Document Creation write', async () => {
-  const f = withProject(fixture()),
-    app = express()
-  f.remote.listed = [{ id: 'doc7', title: 'Found' }]
-  f.deps.requireAuth = (req: any, _res: any, next: any) => {
-    req.authUser = {
-      id: 'worker',
-      name: 'Worker',
-      role: req.get('x-role') || 'Contributor',
-      modules: (req.get('x-modules') || 'items').split(','),
-      organizationId: tenantA,
-      accountType: 'tenant',
-    }
-    next()
-  }
-  app.use(express.json())
-  registerDocHubRoutes(app, f.deps, f.service)
-  const server = app.listen(0, '127.0.0.1')
-  await new Promise<void>(r => server.once('listening', r))
-  const base = `http://127.0.0.1:${(server.address() as any).port}`
-  const call = (path: string, modules: string, method = 'GET', body?: any) =>
-    fetch(base + path, {
-      method,
-      headers: { 'Content-Type': 'application/json', 'x-modules': modules },
-      body: body ? JSON.stringify(body) : undefined,
-    })
-  try {
-    const list = await call('/api/dochub/untracked', 'items')
-    assert.equal(list.status, 200)
-    assert.deepEqual(
-      (await list.json()).documents.map((e: any) => e.documentId),
-      ['doc7'],
-    )
-    const body = { id: randomUUID(), documentId: 'doc7', kind: 'Other', taskId: 'task' }
-    assert.equal((await call('/api/dochub/track', 'items', 'POST', body)).status, 403)
-    const tracked = await call('/api/dochub/track', 'items,documents', 'POST', body)
-    assert.equal(tracked.status, 200)
-    assert.equal((await tracked.json()).document.tracked, true)
-    assert.equal((await call('/api/dochub/untracked/bad%20id', 'items')).status, 400)
-  } finally {
-    await new Promise<void>(r => server.close(() => r()))
-  }
 })

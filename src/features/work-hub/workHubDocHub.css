@@ -1,4 +1,4 @@
-/* Work Hub › DocHub: the document list, the documents not tracked yet, and the Upload and Track dialogs. */
+/* Work Hub › DocHub: the document list and the Upload dialog. */
 .dochub-hub {
   display: grid;
   gap: 12px;
@@ -47,7 +47,6 @@
   color: var(--ui-danger, #b42318);
   font-size: 12px;
 }
-.dochub-hub-muted,
 .dochub-hub-note {
   margin: 0;
   color: var(--muted, #687586);
@@ -94,8 +93,7 @@
   color: var(--muted, #687586);
   font-size: 11.5px;
 }
-.dochub-hub-doc a,
-.dochub-hub-untracked a:not(.secondary) {
+.dochub-hub-doc a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -163,70 +161,7 @@
   }
 }
 
-/* Documents in the company DocHub account that are not tracked here yet. */
-.dochub-hub-untracked {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--border, #d5d9df);
-  border-radius: 11px;
-}
-.dochub-hub-untracked-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 10px;
-}
-.dochub-hub-untracked-head h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  font-size: 14px;
-}
-.dochub-hub-untracked-head h3 span {
-  display: inline-grid;
-  place-items: center;
-  min-width: 21px;
-  height: 21px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: rgba(127, 127, 127, 0.14);
-  font-size: 11px;
-}
-.dochub-hub-untracked-head p {
-  margin: 3px 0 0;
-  color: var(--muted, #687586);
-  font-size: 12px;
-}
-.dochub-hub-untracked ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.dochub-hub-untracked li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border, #e4e7eb);
-  border-radius: 9px;
-}
-.dochub-hub-untracked li > div {
-  display: grid;
-  gap: 2px;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.dochub-hub-untracked li small {
-  color: var(--muted, #687586);
-  font-size: 11.5px;
-}
-
-/* Upload and Track dialogs. */
+/* Upload dialog. */
 .modal.dochub-hub-dialog {
   position: fixed;
   inset: 0;
@@ -400,7 +335,6 @@
   gap: 6px;
   align-items: center;
 }
-.dochub-hub-summary,
 .dochub-hub-done {
   display: grid;
   gap: 4px;
@@ -408,17 +342,6 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--border, #d5d9df) 20%, transparent);
   overflow-wrap: anywhere;
-}
-.dochub-hub-summary small {
-  color: var(--muted, #687586);
-  font-size: 12px;
-}
-.dochub-hub-summary a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  width: fit-content;
-  font-size: 12px;
 }
 .dochub-hub-done p {
   margin: 4px 0 0;

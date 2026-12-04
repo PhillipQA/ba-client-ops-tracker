@@ -42,13 +42,10 @@ export function addDaysKey(day: string, count: number) {
   return date.toISOString().slice(0, 10)
 }
 
-/**
- * Dates for a task or subtask made from a DocHub document. Both start today. One made while uploading is followed up
- * the next working day (Friday gives Monday); one made while tracking a document from DocHub gets no follow-up of its
- * own: the document's usual 3-day follow-up fills it once the document is out for signature.
- */
-export function newWorkDates(today: string, from: 'upload' | 'track') {
-  return { startDate: today, followUpDate: from === 'upload' ? nextWorkingDay(today) : '' }
+/** Dates for a task or subtask made while uploading a document: it starts today and is followed up the next working
+ * day (Friday gives Monday). */
+export function newWorkDates(today: string) {
+  return { startDate: today, followUpDate: nextWorkingDay(today) }
 }
 
 /** Follow-up choices for an uploaded document: the next working day (the default) or in 3 days. */

@@ -2,7 +2,8 @@
  * End-to-end tests: the real app (built, `npm start`) against a real database, driven in Chromium.
  *
  * - CI (.github/workflows/e2e.yml) runs them headed under a virtual display, on a fresh database, and commits the
- *   screenshots in e2e/screenshots/ to the pull request so they can be looked at and kept in git.
+ *   screenshots of the specs a pull request adds or changes (e2e/screenshots/<spec>/) so they can be looked at and
+ *   kept in git.
  * - Locally: `npm run e2e:headed` (or `npm run e2e`) with the server's settings in your environment; see
  *   e2e/README.md. Never point these tests at a live workspace: they create clients, tasks and users.
  */

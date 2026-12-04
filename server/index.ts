@@ -4,6 +4,14 @@ import { registerBrdRoutes } from './documents/brd-documents'
 import { registerFsdRoutes } from './documents/fsd-documents'
 import { registerTestCaseRoutes } from './documents/testcase-documents'
 import { registerRtmAiRoutes } from './documents/rtm-ai'
+import { registerRtmTestCaseRoutes } from './requirements/rtm-test-cases'
+import { registerRtmTestCaseAiRoutes } from './requirements/rtm-test-case-ai'
+import { runTenantAi } from './ai/tenant-ai'
+import { describeAiFailure } from './ai/ai-failure'
+import { registerRtmTestRunRoutes } from './requirements/rtm-test-runs'
+import { registerRtmDefectRoutes } from './requirements/rtm-defects'
+import { registerRtmReleaseRoutes } from './requirements/rtm-releases'
+import { registerRtmQaDashboardRoutes } from './requirements/rtm-qa-dashboard'
 import { registerSignoffRoutes } from './documents/signoff-documents'
 import { registerAccountUsers } from './accounts/account-users'
 import express from 'express'
@@ -13,7 +21,7 @@ import { registerStaticSite } from './platform/static-site'
 import { registerTaskViewRoutes } from './workspace/task-view-routes'
 import { requirePlatformAdmin } from './platform/platform-auth'
 import { registerPlatformSettings } from './platform/platform-settings'
-import { registerIntegrationRoutes } from './integrations/tenant-integrations'
+import { aiProviderName, normalizeAiConfig, registerIntegrationRoutes } from './integrations/tenant-integrations'
 import { registerAiAgentRoutes } from './ai/ai-agent-manager'
 import { createServer as createViteServer } from 'vite'
 import { dateKeyInTimeZone } from './services/follow-up-rollover'
@@ -179,6 +187,31 @@ registerFsdRoutes(app, {
 
 registerTestCaseRoutes(app, { requireAuth, requireTenant: requireTenantWorkspace, aiAgents })
 registerRtmAiRoutes(app, { requireAuth, requireTenant: requireTenantWorkspace, aiAgents, load: loadTenantState })
+registerRtmTestCaseRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
+registerRtmTestCaseAiRoutes(app, {
+  db,
+  requireAuth,
+  requireTenant: requireTenantWorkspace,
+  load: loadTenantState,
+  aiAgents,
+  runAi: runTenantAi,
+  describe: config => ({
+    provider: normalizeAiConfig(config).provider,
+    name: aiProviderName(config) || 'AI',
+    model: normalizeAiConfig(config).model,
+  }),
+})
+// Evidence files of test runs go to the account's Drive (set up further down; looked up per request).
+registerRtmTestRunRoutes(app, {
+  db,
+  requireAuth,
+  requireTenant: requireTenantWorkspace,
+  load: loadTenantState,
+  drive: () => communications.driveFiler,
+})
+registerRtmDefectRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
+registerRtmReleaseRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
+registerRtmQaDashboardRoutes(app, { db, requireAuth, requireTenant: requireTenantWorkspace, load: loadTenantState })
 // Connected Google Sheets read as the person who connected them, through the same Google sign-in as Gmail (registered below).
 const trackers = registerTrackerRoutes(app, {
   db,
@@ -188,6 +221,17 @@ const trackers = registerTrackerRoutes(app, {
   load: loadTenantState,
   commit: (id, next, actor, reason, current) => commitServerWork(id, next, actor as SessionUser, reason, current),
   googleAccess: (tenantId, userId) => communications.googleAccess(tenantId, userId),
+  // Jarvis drafts checks for a ticket in a QA ticket queue's Test view.
+  jarvis: async (tenantId, instructions, input) => {
+    const ai = await aiAgents.active(tenantId, 'ba_assistant')
+    if (!ai) return null
+    try {
+      return await runTenantAi(ai.secret, ai.config, instructions, input, 45000, 4000)
+    } catch (error) {
+      console.error(describeAiFailure(error, 'Jarvis QA checklist').log)
+      throw error
+    }
+  },
   // Looked up when a Sheet is made: the Drive is set up further down, with the rest of communications.
   drive: {
     ready: tenantId => communications.driveFiler.ready(tenantId),

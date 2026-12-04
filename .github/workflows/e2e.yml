@@ -1,8 +1,12 @@
 name: End-to-end tests
 
 # The real app against a fresh PostgreSQL, driven in Chromium with a visible window (headed, under a virtual
-# display). The screenshots each test takes are committed to the pull request's branch (e2e/screenshots/), so they
-# can be reviewed there and are kept in git. Only branches of this repository: the job pushes to the branch.
+# display). The screenshots each test takes are kept in e2e/screenshots/<spec>/. A pull request's run commits only the
+# folders of the specs the pull request adds or changes (when the spec changed after its screenshots were last
+# committed), so they can be reviewed there, and two pull requests open at the same time don't conflict over the other
+# specs' screenshots. Run this workflow by hand (workflow_dispatch) on a
+# branch to refresh every folder. All screenshots of every run are in the e2e-report artifact. Only branches of this
+# repository: the job pushes to the branch.
 #
 # Everything here is a throwaway test setup: the database lives only for this job, and the passwords and key below
 # are test values, not real ones.
@@ -45,8 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The branch itself (not the merge commit), so the screenshots can be pushed back to it.
+          # The branch itself (not the merge commit), so the screenshots can be pushed back to it. Full history, to
+          # find the specs the pull request changed.
           ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -82,18 +88,43 @@ jobs:
         if: success()
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
+          BASE: ${{ github.base_ref }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add e2e/screenshots
+          if [ -z "$BASE" ]; then
+            # Run by hand: refresh every spec's screenshots.
+            git add e2e/screenshots
+          else
+            # A pull request: only the specs it adds or changes (e2e/NN-name.spec.ts → e2e/screenshots/NN-name/), and of
+            # those only the ones changed since their screenshots were last committed. So a pull request stacked on
+            # another doesn't commit the other's screenshots again (both would then conflict).
+            git fetch --quiet origin "$BASE"
+            specs=$(git diff --name-only --diff-filter=AMR FETCH_HEAD...HEAD -- 'e2e/*.spec.ts' \
+              | sed -E 's|^e2e/(.*)\.spec\.ts$|\1|')
+            for spec in $specs; do
+              [ -d "e2e/screenshots/$spec" ] || continue
+              changed=$(git log -1 --format=%H -- "e2e/$spec.spec.ts")
+              shot=$(git log -1 --format=%H -- "e2e/screenshots/$spec")
+              if [ -n "$shot" ] && git merge-base --is-ancestor "$changed" "$shot"; then
+                echo "$spec: screenshots already up to date with the spec"
+                continue
+              fi
+              echo "$spec: screenshots committed"
+              git add "e2e/screenshots/$spec"
+            done
+          fi
           if git diff --cached --quiet; then
             echo 'The screenshots did not change.'
             exit 0
           fi
           # [skip ci]: this commit only adds screenshots. Without it GitHub starts Build and End-to-end tests again for
           # this push (waiting for approval), and an approved run commits screenshots again, in a loop. Build number
-          # runs on pull_request_target, which [skip ci] does not affect, so merges are still counted.
+          # runs on the push of the merge commit to main, which has no [skip ci], so merges are still counted.
           git commit --quiet -m "E2E screenshots (run ${{ github.run_number }}) [skip ci]"
+          # Drop the screenshots that were not committed, so a retry's pull --rebase starts from a clean tree.
+          git checkout --quiet -- e2e/screenshots
+          git clean -fdq e2e/screenshots
           for attempt in 1 2 3; do
             if git push --quiet origin "HEAD:$BRANCH"; then
               echo "Screenshots committed to $BRANCH."

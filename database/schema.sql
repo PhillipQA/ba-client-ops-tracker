@@ -30,7 +30,7 @@ begin
     ,'tenant_tracker_changes','tenant_tracker_rows','tenant_tracker_sources','tenant_tracker_task_links','tenant_t
     racker_templates','tenant_trackers','tracker_evidence_files','tracker_state','user_communication_settings','us
     er_communications','user_assistant_memory','user_email_signatures','user_task_timers','user_preferences','user_github_connections','user_github_issues','user_gitlab_connect
-    ions','user_gitlab_issues','tenant_git_repository_mappings','tenant_git_tracker_tickets','tenant_git_ticket_tasks','platform_ai_agents'
+    ions','user_gitlab_issues','tenant_git_repository_mappings','tenant_git_tracker_tickets','tenant_git_ticket_tasks','platform_ai_agents','tenant_test_cases','tenant_releases','tenant_test_runs','tenant_test_results','tenant_defects'
   ] loop
     if to_regclass(format('public.%I', name)) is not null then
       raise exception 'Stopped: public.% already exists, so this database is already set up. Nothing was changed.', name;
@@ -962,6 +962,55 @@ CREATE TABLE public.tenant_templates (
     CONSTRAINT tenant_templates_template_type_check CHECK ((template_type = ANY (ARRAY['drf'::text, 'brd'::text, 'fsd'::text, 'signoff'::text, 'golive'::text, 'uat'::text, 'uatdeploy'::text, 'training'::text])))
 );
 
+-- RTM test cases (v48): one row per test case, under an RTM of the workspace (matrix_id); code is TC-001 and so on.
+CREATE TABLE public.tenant_test_cases (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    matrix_id text NOT NULL,
+    code text NOT NULL,
+    data jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- RTM test runs (v49): releases of an RTM, runs of its test cases against a build, and one result per case per run.
+CREATE TABLE public.tenant_releases (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    matrix_id text NOT NULL,
+    name text NOT NULL,
+    data jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public.tenant_test_runs (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    matrix_id text NOT NULL,
+    release_id uuid,
+    data jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- RTM defects (v50): one row per defect, under an RTM of the workspace (matrix_id); code is DEF-001 and so on.
+CREATE TABLE public.tenant_defects (
+    tenant_id uuid NOT NULL,
+    id uuid NOT NULL,
+    matrix_id text NOT NULL,
+    code text NOT NULL,
+    data jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public.tenant_test_results (
+    tenant_id uuid NOT NULL,
+    run_id uuid NOT NULL,
+    case_id uuid NOT NULL,
+    matrix_id text NOT NULL,
+    status text NOT NULL,
+    data jsonb NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
 CREATE TABLE public.tenant_tracker_changes (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     tenant_id uuid NOT NULL,
@@ -1327,6 +1376,27 @@ ALTER TABLE ONLY public.tenant_dochub_documents
 ALTER TABLE ONLY public.tenant_dochub_documents
     ADD CONSTRAINT tenant_dochub_documents_tenant_id_document_id_key UNIQUE (tenant_id, document_id);
 
+ALTER TABLE ONLY public.tenant_test_cases
+    ADD CONSTRAINT tenant_test_cases_pkey PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.tenant_test_cases
+    ADD CONSTRAINT tenant_test_cases_code_key UNIQUE (tenant_id, matrix_id, code);
+
+ALTER TABLE ONLY public.tenant_releases
+    ADD CONSTRAINT tenant_releases_pkey PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.tenant_test_runs
+    ADD CONSTRAINT tenant_test_runs_pkey PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.tenant_test_results
+    ADD CONSTRAINT tenant_test_results_pkey PRIMARY KEY (tenant_id, run_id, case_id);
+
+ALTER TABLE ONLY public.tenant_defects
+    ADD CONSTRAINT tenant_defects_pkey PRIMARY KEY (tenant_id, id);
+
+ALTER TABLE ONLY public.tenant_defects
+    ADD CONSTRAINT tenant_defects_code_key UNIQUE (tenant_id, matrix_id, code);
+
 ALTER TABLE ONLY public.tenant_drive_accounts
     ADD CONSTRAINT tenant_drive_accounts_pkey PRIMARY KEY (tenant_id);
 
@@ -1473,6 +1543,18 @@ CREATE UNIQUE INDEX tenant_discord_bot_unique ON public.tenant_integrations USIN
 
 CREATE INDEX tenant_dochub_documents_recent ON public.tenant_dochub_documents USING btree (tenant_id, updated_at DESC);
 
+CREATE INDEX tenant_test_cases_matrix ON public.tenant_test_cases USING btree (tenant_id, matrix_id);
+
+CREATE UNIQUE INDEX tenant_releases_name ON public.tenant_releases USING btree (tenant_id, matrix_id, lower(name));
+
+CREATE INDEX tenant_test_runs_matrix ON public.tenant_test_runs USING btree (tenant_id, matrix_id);
+
+CREATE INDEX tenant_test_results_matrix ON public.tenant_test_results USING btree (tenant_id, matrix_id);
+
+CREATE INDEX tenant_test_results_case ON public.tenant_test_results USING btree (tenant_id, case_id);
+
+CREATE INDEX tenant_defects_matrix ON public.tenant_defects USING btree (tenant_id, matrix_id);
+
 CREATE INDEX tenant_email_templates_name ON public.tenant_email_templates USING btree (tenant_id, name);
 
 CREATE INDEX tenant_reports_by_owner ON public.tenant_reports USING btree (tenant_id, created_by);
@@ -1598,6 +1680,24 @@ ALTER TABLE ONLY public.tenant_dochub_accounts
 
 ALTER TABLE ONLY public.tenant_dochub_documents
     ADD CONSTRAINT tenant_dochub_documents_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.tenant_test_cases
+    ADD CONSTRAINT tenant_test_cases_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.tenant_releases
+    ADD CONSTRAINT tenant_releases_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.tenant_test_runs
+    ADD CONSTRAINT tenant_test_runs_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.tenant_defects
+    ADD CONSTRAINT tenant_defects_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.tenant_test_results
+    ADD CONSTRAINT tenant_test_results_run_fkey FOREIGN KEY (tenant_id, run_id) REFERENCES public.tenant_test_runs(tenant_id, id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.tenant_test_results
+    ADD CONSTRAINT tenant_test_results_case_fkey FOREIGN KEY (tenant_id, case_id) REFERENCES public.tenant_test_cases(tenant_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.tenant_drive_accounts
     ADD CONSTRAINT tenant_drive_accounts_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES public.organizations(id) ON DELETE CASCADE;
@@ -1807,4 +1907,4 @@ VALUES ('admin', '00000000-0000-0000-0000-000000000001', 'Admin', '__BOOTSTRAP_R
 
 commit;
 
-select 'BA Client Ops Tracker database ready' as result, 47 as schema_version;
+select 'BA Client Ops Tracker database ready' as result, 50 as schema_version;

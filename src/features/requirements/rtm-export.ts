@@ -10,6 +10,7 @@ import {
   type RtmMatrix,
   type RtmStore,
   type RtmStatus,
+  type MatrixVerdicts,
 } from './rtm'
 
 const xml = (value: unknown) =>
@@ -38,7 +39,7 @@ const headers = [
   'Impact Review',
   'Revision',
 ]
-function requirementRows(state: RtmStore, matrix: RtmMatrix): string[][] {
+function requirementRows(state: RtmStore, matrix: RtmMatrix, verdicts?: MatrixVerdicts): string[][] {
   return orderedRequirements(matrix.requirements).map(({ requirement: r }) => [
     r.code,
     matrix.requirements.find(p => p.id === r.parentId)?.code || '',
@@ -48,7 +49,7 @@ function requirementRows(state: RtmStore, matrix: RtmMatrix): string[][] {
     r.priority,
     ...RTM_STAGES.flatMap(s => {
       const phase = r.phases[s],
-        result = stageResult(state, matrix, r, s)
+        result = stageResult(state, matrix, r, s, verdicts)
       return [
         result.status,
         phase.code,
@@ -75,8 +76,9 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 const basename = (name: string) => name.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 90) || 'RTM'
-export function exportRtm(state: RtmStore, matrix: RtmMatrix, format: 'xlsx' | 'csv') {
-  const rows = requirementRows(state, matrix)
+/** The RTM as a file. With `verdicts`, the Testing status follows the latest test runs, as on screen. */
+export function exportRtm(state: RtmStore, matrix: RtmMatrix, format: 'xlsx' | 'csv', verdicts?: MatrixVerdicts) {
+  const rows = requirementRows(state, matrix, verdicts)
   if (format === 'csv') {
     const cell = (v: string) => `"${(/^[=+@\-\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`
     download(

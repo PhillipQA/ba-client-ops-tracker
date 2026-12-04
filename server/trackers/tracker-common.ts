@@ -28,6 +28,8 @@ export type Deps = {
   /** Encryption key override for tests. */
   key?: Buffer
   now?: () => Date
+  /** Jarvis (the account's BA Assistant), for checklists drafted in a QA ticket queue's Test view. Optional. */
+  jarvis?: (tenantId: string, instructions: string, input: string) => Promise<string | null>
   /** A Google access token for a person, used to read connected Sheets as the person who connected them. */
   googleAccess?: (tenantId: string, userId: string) => Promise<{ token: string; scope: string; email?: string }>
   /**

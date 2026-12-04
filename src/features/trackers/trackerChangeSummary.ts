@@ -32,6 +32,8 @@ export function changeSummary(kind: string, detail: any, name: (id: string) => s
       const more = cells.length > 1 ? ` and ${cells.length - 1} more` : ''
       return `updated ${first.name || 'a cell'} to ${quote(first.to)}${more} from ${from}`
     }
+    case 'qa_test':
+      return `tested it: ${d.outcome || 'done'}${d.build ? ` on build ${d.build}` : ''}${d.retest ? ` (retest ${d.retest})` : ''}`
     case 'comment':
       return `commented: ${quote(d.text)}`
     case 'task_linked':
