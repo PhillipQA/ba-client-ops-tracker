@@ -457,7 +457,10 @@ test('a second DRF with the same signatories receives roles for its own document
       ['doc2', 'signer@example.com'],
     ],
   )
-  assert.deepEqual(second.signers.map((signer: any) => signer.roleId), ['role2'])
+  assert.deepEqual(
+    second.signers.map((signer: any) => signer.roleId),
+    ['role2'],
+  )
 })
 test('refresh repairs a saved second DRF that inherited the first document role', async () => {
   const f = fixture({ rejectDraft: true })
