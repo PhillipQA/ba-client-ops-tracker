@@ -1059,10 +1059,10 @@ export function createDocHubService(deps: Deps) {
           if (doc.status === 'COMPLETED')
             return Boolean(
               doc.driveAutoSave &&
-              !doc.driveFile &&
-              !doc.driveSkipped &&
-              doc.driveError &&
-              (Number(doc.driveAttempts) || 0) < DRIVE_MAX_ATTEMPTS,
+                !doc.driveFile &&
+                !doc.driveSkipped &&
+                doc.driveError &&
+                (Number(doc.driveAttempts) || 0) < DRIVE_MAX_ATTEMPTS,
             )
           return (
             !terminal.has(doc.status) && !['REVIEW_REQUIRED', 'IMPORT_FAILED', 'UPLOAD_FAILED'].includes(doc.status)

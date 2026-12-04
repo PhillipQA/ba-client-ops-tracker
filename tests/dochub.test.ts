@@ -457,10 +457,7 @@ test('a second DRF with the same signatories receives roles for its own document
       ['doc2', 'signer@example.com'],
     ],
   )
-  assert.deepEqual(
-    second.signers.map((signer: any) => signer.roleId),
-    ['role2'],
-  )
+  assert.deepEqual(second.signers.map((signer: any) => signer.roleId), ['role2'])
 })
 test('refresh repairs a saved second DRF that inherited the first document role', async () => {
   const f = fixture({ rejectDraft: true })
@@ -878,6 +875,8 @@ async function signedFixture(drive: ReturnType<typeof driveFake>, input: any = {
   doc = await f.service.refresh(tenantA, doc.id, true)
   f.remote.fields = true
   doc = await f.service.refresh(tenantA, doc.id, true)
+  // Sent with Send Request in DocHub: the request is found on the document.
+  f.remote.signRequestId = 'sr1'
   f.remote.status = 'IN_PROGRESS'
   doc = await f.service.refresh(tenantA, doc.id, true)
   return { f, doc }
