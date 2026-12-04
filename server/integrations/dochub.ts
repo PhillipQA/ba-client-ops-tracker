@@ -10,7 +10,6 @@ import {
   docHubUrl,
   storageUrl,
   verifyDocHubWebhook,
-  draftPacket,
   signingStatus,
 } from './dochub-api'
 import { archivedWorkReason, workContext, LifecycleError, isWorkDone } from '../../src/features/tasks/lifecycle'
@@ -345,6 +344,9 @@ const text = (value: unknown, max: number) =>
     .trim()
     .slice(0, max)
 
+/** What to do after an upload: the tracker adds the signers, and the request is sent from DocHub. */
+const SEND_IN_DOCHUB =
+  'Signers are added in DocHub. Open the document there, place a signature field for each signer, then press Send Request. No invitations are sent until then.'
 export function createDocHubService(deps: Deps) {
   const { db } = deps
   const locks = new Map<string, Promise<any>>()
@@ -627,7 +629,6 @@ export function createDocHubService(deps: Deps) {
               doc.signers.some((s: any) => String(roleFor(s)?.id || '') !== String(s.roleId || ''))
             ) {
               doc.rolesPrepared = false
-              doc.draftAttempted = false
               delete doc.setupNote
               addEvent(doc, 'recipients-repaired', 'Recipient roles were rechecked for this document.')
               await save(tenant, doc)
@@ -653,27 +654,10 @@ export function createDocHubService(deps: Deps) {
               await save(tenant, doc)
             }
           }
-          if (!doc.signRequestId && !doc.draftAttempted) {
-            // Persist intent before the remote mutation; reconciliation discovers a request if the response is lost.
-            doc.draftAttempted = true
-            await save(tenant, doc)
-            try {
-              const draft = await api.call(
-                '/sign-requests',
-                'POST',
-                draftPacket(doc.documentId, doc.signers, doc.sequential, doc.title),
-              )
-              if (!draft.id) throw new DocHubError('DocHub did not return a draft ID.', 502)
-              doc.signRequestId = String(draft.id)
-              if (draft.status !== 'PREPARING')
-                throw new DocHubError('DocHub returned a non-draft state. Open DocHub to review the request.', 502)
-            } catch (e) {
-              if (!(e instanceof DocHubError) || e.providerStatus !== 422) throw e
-              // Some accounts require assigned fields even for PREPARING. Keep ordinary document roles unsent.
-              doc.setupNote =
-                'Recipients are saved in DocHub. Place and assign signature fields, then send there. DocHub requires fields before it will create the signing draft.'
-            }
-          }
+          // No signing request is created here. DocHub's own Send Request makes the request from the recipients
+          // above, and it fails ("Validation failed", 422) on a document that already has one, so an unsent draft
+          // made through the API stopped people sending. The request is found on the document once it is sent.
+          if (!doc.signRequestId) doc.setupNote = SEND_IN_DOCHUB
           if (doc.signRequestId) {
             const remote = await api
               .call(`/sign-requests/${docHubId(doc.signRequestId)}?include=document,signers.user`)
@@ -742,9 +726,9 @@ export function createDocHubService(deps: Deps) {
             }
           }
           const messages: Record<string, string> = {
-            SETUP_REQUIRED: 'Signer emails prepared. Signature setup required; no invitations sent.',
-            PREPARING: 'Unsent signing draft created. Open DocHub to place and assign signature fields.',
-            READY_TO_REVIEW: 'Required signature fields found for all recipients. Review and send in DocHub.',
+            SETUP_REQUIRED: 'Signers added in DocHub. Place their signature fields and press Send Request there.',
+            PREPARING: 'Unsent signing draft in DocHub. Open DocHub to place and assign signature fields.',
+            READY_TO_REVIEW: 'Signature fields found for every signer. Press Send Request in DocHub.',
             SENT: 'Sent for signature in DocHub.',
             VIEWED: 'Awaiting signatures; the document has been viewed.',
             PARTIALLY_SIGNED: 'Some signatories have signed. Remaining signatures are pending.',
