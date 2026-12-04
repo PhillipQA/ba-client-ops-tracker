@@ -1,8 +1,10 @@
 // Work Hub › DocHub: the Upload to DocHub dialog. It links the document to a task or subtask (an existing one, or one
 // made here). Time is logged from the task window, not here.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ExternalLink, Loader2, Plus, Upload, X } from 'lucide-react'
-import type { Client, Project, WorkItem } from '../../shared/types'
+import type { Client, Project, UserAccount, WorkItem } from '../../shared/types'
+import { knownPeople } from '../../shared/knownPeople'
+import { PersonNameInput } from '../../shared/ui/PersonNameInput'
 import { SearchSelect } from '../../shared/ui/SearchSelect'
 import { useModalDialog } from '../../shared/ui/useModalDialog'
 import { businessDateKey } from '../../shared/businessDate'
@@ -251,15 +253,19 @@ function readFile(file: File) {
  */
 export function DocHubUploadDialog({
   scope,
+  accounts,
   canCreateTasks,
   onClose,
   onTaskCreated,
 }: {
   scope: HubScope
+  /** Teammates, so a signer's email can be filled in from their name, as in Document Creation. */
+  accounts?: UserAccount[]
   canCreateTasks: boolean
   onClose: () => void
   onTaskCreated: () => Promise<void>
 }) {
+  const people = useMemo(() => knownPeople({ clients: scope.clients, accounts }), [scope.clients, accounts])
   const [file, setFile] = useState<PickedFile | null>(null),
     [title, setTitle] = useState(''),
     [kind, setKind] = useState<DocHubKind>('Other'),
@@ -480,13 +486,21 @@ export function DocHubUploadDialog({
         <div className="dochub-hub-signers">
           {signers.map((signer, index) => (
             <div className="dochub-hub-signer" key={signer.id}>
-              <input
-                value={signer.name}
+              <PersonNameInput
+                label={`Signer ${index + 1} name`}
+                hideLabel
                 placeholder="Name"
-                aria-label={`Signer ${index + 1} name`}
-                onChange={event => {
+                maxLength={120}
+                value={signer.name}
+                email={signer.email || ''}
+                local={people}
+                onName={name => {
                   touch()
-                  setSigners(list => list.map((s, i) => (i === index ? { ...s, name: event.target.value } : s)))
+                  setSigners(list => list.map((s, i) => (i === index ? { ...s, name } : s)))
+                }}
+                onEmail={email => {
+                  touch()
+                  setSigners(list => list.map((s, i) => (i === index ? { ...s, email } : s)))
                 }}
               />
               <input

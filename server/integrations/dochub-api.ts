@@ -134,22 +134,6 @@ export function verifyDocHubWebhook(
   const actual = Buffer.from(signature)
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
-export function draftPacket(documentId: string, signers: any[], sequential: boolean, title: string) {
-  return {
-    documentId,
-    preparingEnabled: true,
-    hasQueue: sequential,
-    remindersEnabled: false,
-    emailContent: { subject: `Please sign: ${title}`.slice(0, 200), body: 'Please review and sign this document.' },
-    documentRoles: signers.map((s, i) => ({
-      id: s.roleId,
-      email: s.email,
-      canFreeEdit: false,
-      receivesFinalCopy: true,
-      ...(sequential ? { queuePosition: i + 1 } : {}),
-    })),
-  }
-}
 export function signingStatus(remote: any) {
   const status = String(remote.status || '')
   if (status === 'FINALIZED') return 'COMPLETED'
