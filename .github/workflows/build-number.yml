@@ -4,13 +4,14 @@ name: Build number
 # B02…). A pull request that changes src/shared/version.ts itself sets the version by hand and is not counted. The
 # bump is its own small commit on main; the last step asks Northflank to build it (see there).
 
-# pull_request_target, not pull_request: a pull request's last commit is often the E2E screenshot commit, whose
-# [skip ci] would skip a pull_request workflow, so the merge was not counted (B127 to B133). [skip ci] does not apply to
-# pull_request_target. This runs from main's copy of the workflow, only after a merge, and checks out main, never the
-# pull request's own code.
+# Runs on the push of the merge commit to main ("Merge pull request #N from …"), and only for those: direct pushes and
+# this workflow's own bump commits are not counted (pushes made with GITHUB_TOKEN don't start workflows anyway).
+# History: pull_request closed missed merges whose last commit was an E2E screenshot commit, because of its [skip ci]
+# (B127 to B133). pull_request_target fixed that, but since December 2, 2026 GitHub blocks pull_request_target in
+# public repositories by default, so it failed at startup (#259 and #262 were not counted). A merge commit's own
+# message never has [skip ci], so the push is always seen.
 on:
-  pull_request_target:
-    types: [closed]
+  push:
     branches: [main]
 
 permissions:
@@ -23,17 +24,21 @@ concurrency:
 
 jobs:
   bump:
-    if: github.event.pull_request.merged == true
+    if: "startsWith(github.event.head_commit.message, 'Merge pull request #')"
     runs-on: ubuntu-latest
     steps:
-      - name: Skip pull requests that set the version themselves
+      - name: Find the pull request; skip one that sets the version itself
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
+          MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          if gh api "repos/${{ github.repository }}/pulls/$PR/files" --paginate --jq '.[].filename' \
+          pr=$(printf '%s' "$MESSAGE" | head -n1 | sed -nE 's/^Merge pull request #([0-9]+) .*/\1/p')
+          [ -n "$pr" ] || { echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if gh api "repos/${{ github.repository }}/pulls/$pr/files" --paginate --jq '.[].filename' \
             | grep -qx 'src/shared/version.ts'; then
+            echo "Pull request #$pr sets the version itself."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -47,7 +52,7 @@ jobs:
         id: bump
         if: steps.check.outputs.skip != 'true'
         env:
-          PR: ${{ github.event.pull_request.number }}
+          PR: ${{ steps.check.outputs.pr }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
