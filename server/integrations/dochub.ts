@@ -344,6 +344,9 @@ const text = (value: unknown, max: number) =>
     .trim()
     .slice(0, max)
 
+/** What to do after an upload: the tracker adds the signers, and the request is sent from DocHub. */
+const SEND_IN_DOCHUB =
+  'Signers are added in DocHub. Open the document there, place a signature field for each signer, then press Send Request. No invitations are sent until then.'
 export function createDocHubService(deps: Deps) {
   const { db } = deps
   const locks = new Map<string, Promise<any>>()
@@ -654,9 +657,7 @@ export function createDocHubService(deps: Deps) {
           // No signing request is created here. DocHub's own Send Request makes the request from the recipients
           // above, and it fails ("Validation failed", 422) on a document that already has one, so an unsent draft
           // made through the API stopped people sending. The request is found on the document once it is sent.
-          if (!doc.signRequestId)
-            doc.setupNote =
-              'Signers are added in DocHub. Open the document there, place a signature field for each signer, then press Send Request. No invitations are sent until then.'
+          if (!doc.signRequestId) doc.setupNote = SEND_IN_DOCHUB
           if (doc.signRequestId) {
             const remote = await api
               .call(`/sign-requests/${docHubId(doc.signRequestId)}?include=document,signers.user`)

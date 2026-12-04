@@ -97,16 +97,15 @@ export function canNotifyDocHubSigner(status: string, signer: DocHubSigner): boo
 }
 export const isArchivedDocHubStatus = (status: string) =>
   ['DONE', 'COMPLETE', 'COMPLETED', 'VOID', 'VOIDED'].includes(String(status || '').toUpperCase())
+const SEND_IN_DOCHUB =
+  'Open DocHub to place a signature field for each signer, then press Send Request there. No invitations are sent until then.'
+/** A draft the tracker made before December 2026: DocHub's Send Request fails on it ("Validation failed"). */
+const STUCK_DRAFT =
+  'This document has an unsent signing draft made by the tracker. If Send Request in DocHub fails with "Validation failed", delete that draft request in DocHub, then press Send Request again.'
 export function docHubGuidance(doc: Pick<DocHubDocument, 'status' | 'setupNote'>): string {
   const status = doc.status.toUpperCase()
-  // A draft the tracker made before December 2026: DocHub's Send Request fails on it ("Validation failed").
-  if (status === 'PREPARING')
-    return 'This document has an unsent signing draft made by the tracker. If Send Request in DocHub fails with "Validation failed", delete that draft request in DocHub, then press Send Request again.'
-  if (status === 'SETUP_REQUIRED')
-    return (
-      doc.setupNote ||
-      'Open DocHub to place a signature field for each signer, then press Send Request there. No invitations are sent until then.'
-    )
+  if (status === 'PREPARING') return STUCK_DRAFT
+  if (status === 'SETUP_REQUIRED') return doc.setupNote || SEND_IN_DOCHUB
   const messages: Record<string, string> = {
     MISSING: 'This document no longer exists in DocHub, so it can’t be signed. Remove it from the tracker.',
     VOIDED: 'The signature request was voided. Signatories can no longer sign it.',

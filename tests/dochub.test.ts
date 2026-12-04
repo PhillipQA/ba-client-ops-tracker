@@ -392,7 +392,7 @@ test('input validates recipients, file type, size and duplicate addresses', () =
   assert.throws(() => validatePreparation({ ...f.input, fileData: Buffer.from('bad').toString('base64') }))
   assert.throws(() => validatePreparation({ ...f.input, followUpDays: 91 }))
 })
-test('upload -> async import -> signers added -> sent in DocHub -> completed: single comment/notification, task stays open', async () => {
+test('upload, import, signers added, sent in DocHub, completed: one comment, task stays open', async () => {
   const f = fixture()
   let doc = await f.service.prepare(tenantA, f.user, f.input)
   assert.equal(doc.status, 'IMPORTING')
