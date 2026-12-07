@@ -187,7 +187,8 @@ test('wiring: four layouts, saved views on the server, dependencies in the edito
   assert.match(page, /chooseTaskView\(\{ layout: 'timeline' \}\)/)
   assert.match(page, /useSavedTaskViews\(/)
   assert.match(read('src/app/state/useCloudSync.ts'), /TASK_LAYOUTS\.find\(layout => layout === saved\.layout\)/)
-  const forms = read('src/features/tasks/TaskForms.tsx')
+  // The new-task form and the edit form (TaskEditForm.tsx) together.
+  const forms = read('src/features/tasks/TaskForms.tsx') + read('src/features/tasks/TaskEditForm.tsx')
   assert.match(forms, /<BlockedByField/)
   assert.match(forms, /cleanBlockers\(item\.id, blockers, store\.items\)/)
   assert.match(read('src/features/tasks/TaskTable.tsx'), /<BlockedBadge/)
