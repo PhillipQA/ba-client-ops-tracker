@@ -31,9 +31,16 @@ import {
   readView,
   request,
   unreadKey,
+  type CreateTaskResult,
   type DriveOptions,
+  type DriveStatus,
   type Label,
+  type LabelList,
+  type LinkTaskResult,
   type Message,
+  type MessagePage,
+  type PermissionPage,
+  type SendStatus,
   type Settings,
   type ViewPreferences,
 } from './workHubTypes'
@@ -134,7 +141,7 @@ export default function WorkHub({
       return
     }
     const controller = new AbortController()
-    void request('/api/communications/drive', 'GET', undefined, controller.signal)
+    void request<DriveStatus>('/api/communications/drive', 'GET', undefined, controller.signal)
       .then(r => setDriveAvailable(Boolean(r.available)))
       .catch(() => {
         if (!controller.signal.aborted) setDriveAvailable(false)
@@ -147,7 +154,7 @@ export default function WorkHub({
       return
     }
     const controller = new AbortController()
-    void request('/api/communications/send/status', 'GET', undefined, controller.signal)
+    void request<SendStatus>('/api/communications/send/status', 'GET', undefined, controller.signal)
       .then(result => setSendStatus({ canSend: Boolean(result.canSend) }))
       .catch(() => {
         if (!controller.signal.aborted) setSendStatus(null)
@@ -197,7 +204,7 @@ export default function WorkHub({
     }
   }
   const load = async (signal?: AbortSignal) => {
-    const prefs: Settings = await request('/api/communications/settings', 'GET', undefined, signal)
+    const prefs = await request<Settings>('/api/communications/settings', 'GET', undefined, signal)
     if (!alive.current || signal?.aborted) return prefs
     const catalog = prefs.gmailLabelCatalog || []
     setSettings(prefs)
@@ -365,14 +372,14 @@ export default function WorkHub({
     })
   const beginGmail = () =>
     act(async () => {
-      const result = await request('/api/communications/gmail/connect')
+      const result = await request<PermissionPage>('/api/communications/gmail/connect')
       window.location.assign(result.url)
     })
   const fetchLabels = () =>
     act(async () => {
       setLabelsLoading(true)
       try {
-        const result = await request('/api/communications/gmail/labels')
+        const result = await request<LabelList>('/api/communications/gmail/labels')
         setLabels(result.labels)
       } finally {
         setLabelsLoading(false)
@@ -415,7 +422,10 @@ export default function WorkHub({
     if (!selected || busy || !taskId) return
     const communication = selected
     return act(async () => {
-      const result = await request(`/api/communications/${communication.id}/link-task`, 'POST', { taskId, unlink })
+      const result = await request<LinkTaskResult>(`/api/communications/${communication.id}/link-task`, 'POST', {
+        taskId,
+        unlink,
+      })
       if (!alive.current) return
       const update = (entry: Message) =>
         entry.id === communication.id
@@ -464,7 +474,7 @@ export default function WorkHub({
     creatingTask.current = true
     return act(async () => {
       try {
-        const result = await request(`/api/communications/${communication.id}/create-task`, 'POST', {
+        const result = await request<CreateTaskResult>(`/api/communications/${communication.id}/create-task`, 'POST', {
           title,
           description,
           assignedToUserId: assignee,
@@ -580,12 +590,12 @@ export default function WorkHub({
     if (!wanted) return
     const controller = new AbortController()
     const page = (number: number) =>
-      request(
+      request<MessagePage>(
         `/api/communications/${encodeURIComponent(wanted.id)}/thread?page=${number}`,
         'GET',
         undefined,
         controller.signal,
-      ) as Promise<{ items?: Message[]; total?: number }>
+      )
     const find = (result: { items?: Message[] }) => (result.items || []).find(item => item.id === wanted.id)
     void (async () => {
       try {

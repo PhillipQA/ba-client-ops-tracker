@@ -74,8 +74,22 @@ export class CommunicationRequestError extends Error {
     super(message)
   }
 }
-export const request = (url: string, method = 'GET', body?: unknown, signal?: AbortSignal) =>
-  requestJson(url, {
+/** What the Work Hub API answers. */
+export type DriveStatus = { available?: boolean }
+export type SendStatus = { canSend?: boolean }
+export type PermissionPage = { url: string }
+export type LabelList = { labels: Label[] }
+export type LinkTaskResult = { linkedTaskId?: string | null; linkedTaskIds?: string[] }
+export type CreateTaskResult = {
+  task: { id: string; title: string; parentTaskId?: string | null }
+  /** Saved, with something to tell the person (e.g. the Drive copy failed). */
+  warning?: string
+}
+export type MessagePage = { items?: Message[]; total?: number }
+
+/** A Work Hub API request. Say what the answer looks like with T; without it the answer has to be checked first. */
+export const request = <T = unknown>(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) =>
+  requestJson<T>(url, {
     method: method as HttpMethod,
     body,
     signal,
