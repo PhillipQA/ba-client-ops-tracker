@@ -133,6 +133,39 @@
   color: var(--comm-muted);
   font-size: 13px;
 }
+.communication-subject-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  max-width: 320px;
+  min-width: 0;
+}
+.communication-subject-search > svg {
+  position: absolute;
+  left: 0.6rem;
+  color: var(--comm-muted);
+  pointer-events: none;
+}
+.communications-hub .communication-subject-search input {
+  width: 100%;
+  padding-left: 2rem;
+  padding-right: 2rem;
+  font-size: 13px;
+}
+.communication-subject-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.communications-hub .communication-subject-clear {
+  position: absolute;
+  right: 0.35rem;
+  display: inline-flex;
+  padding: 0.2rem;
+  border: 0;
+  background: transparent;
+  color: var(--comm-muted);
+  cursor: pointer;
+}
 .communication-view-controls {
   display: flex;
   gap: 1rem;
@@ -454,6 +487,10 @@
   .communication-label-filter {
     flex-basis: 100%;
     flex-wrap: wrap;
+  }
+  .communication-subject-search {
+    flex-basis: 100%;
+    max-width: none;
   }
   .communication-tabs {
     gap: 0.4rem;
