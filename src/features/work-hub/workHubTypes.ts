@@ -79,7 +79,12 @@ export type DriveStatus = { available?: boolean }
 export type SendStatus = { canSend?: boolean }
 export type PermissionPage = { url: string }
 export type LabelList = { labels: Label[] }
-export type LinkTaskResult = { linkedTaskId?: string | null; linkedTaskIds?: string[] }
+export type LinkTaskResult = {
+  linkedTaskId?: string | null
+  linkedTaskIds?: string[]
+  /** Trackers the linked work is on (empty after an unlink). */
+  trackers?: { id: string; name: string }[]
+}
 export type CreateTaskResult = {
   task: { id: string; title: string; parentTaskId?: string | null }
   /** Saved, with something to tell the person (e.g. the Drive copy failed). */
