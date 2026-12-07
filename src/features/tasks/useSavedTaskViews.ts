@@ -69,7 +69,11 @@ export function useSavedTaskViews(scope: string) {
         return true
       }
       try {
-        const body = await http.put('/api/me/task-views', { views: clean }, { fallback: 'Your views could not be saved.' })
+        const body = await http.put(
+          '/api/me/task-views',
+          { views: clean },
+          { fallback: 'Your views could not be saved.' },
+        )
         setViews(cleanSavedViews(body.views))
         return true
       } catch (failure) {
