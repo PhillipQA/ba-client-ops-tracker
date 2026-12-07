@@ -69,6 +69,22 @@ function fixture(options: { failLink?: boolean } = {}) {
       this.conditions.push(x => x[key] !== value)
       return this
     }
+    ilike(key: string, pattern: string) {
+      const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      let source = ''
+      for (let i = 0; i < pattern.length; i++) {
+        const char = pattern[i]
+        if (char === '\\') {
+          i += 1
+          source += literal(pattern[i] ?? '')
+        } else if (char === '%') source += '.*'
+        else if (char === '_') source += '.'
+        else source += literal(char)
+      }
+      const matcher = new RegExp(`^${source}$`, 'is')
+      this.conditions.push(x => matcher.test(String(x[key] ?? '')))
+      return this
+    }
     is(key: string, value: any) {
       this.conditions.push(x => x[key] === value || (value === null && x[key] === undefined))
       return this
@@ -676,6 +692,17 @@ test('pagination filters before counting, reaches older records and isolates thr
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Discord&archived=true')).body.total, 0)
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Gmail&label=missing')).body.total, 0)
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=All', 'user-b')).body.total, 1)
+    records.find(x => x.id === 'message-0007').subject = 'Invoice for March'
+    records.find(x => x.id === 'message-0009').subject = 'Re: INVOICE reminder'
+    records.find(x => x.id === 'message-0011').subject = '100% done'
+    const invoices = await get('/api/communications?page=1&pageSize=5&tab=Gmail&label=pos&q=%20invoice%20')
+    assert.equal(invoices.body.total, 2)
+    assert.deepEqual(invoices.body.items.map((x: any) => x.id).sort(), ['message-0007', 'message-0009'])
+    const literal = await get(`/api/communications?page=1&pageSize=5&tab=Gmail&q=${encodeURIComponent('0%')}`)
+    assert.deepEqual(literal.body.items.map((x: any) => x.id), ['message-0011'])
+    assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Gmail&q=nothing-matches')).body.total, 0)
+    assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Gmail&q=invoice', 'user-b')).body.total, 0)
+    assert.equal((await get(`/api/communications?page=1&pageSize=5&tab=Gmail&q=${'x'.repeat(201)}`)).status, 400)
     for (const query of ['page=0', 'page=1.5', 'page=bad', 'pageSize=200', 'tab=Unknown'])
       assert.equal((await get(`/api/communications?${query}`)).status, 400)
     const thread = await get('/api/communications/message-0000/thread')

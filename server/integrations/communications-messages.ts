@@ -81,14 +81,16 @@ export function messageRoutes(app: Express, deps: CommunicationsDeps, comms: Com
       const page = Number(req.query.page ?? 1),
         pageSize = Number(req.query.pageSize ?? 10)
       const tab = String(req.query.tab ?? 'All'),
-        label = String(req.query.label ?? '')
+        label = String(req.query.label ?? ''),
+        subject = String(req.query.q ?? '').trim()
       if (
         !Number.isSafeInteger(page) ||
         page < 1 ||
         page > 1000000 ||
         ![5, 10, 15].includes(pageSize) ||
         !['All', 'Gmail', 'Discord', 'Manual', 'Archived'].includes(tab) ||
-        label.length > 128
+        label.length > 128 ||
+        subject.length > 200
       )
         throw new IntegrationError('Choose a valid communication view and page.')
       const filtered = (head = false) => {
@@ -104,6 +106,8 @@ export function messageRoutes(app: Express, deps: CommunicationsDeps, comms: Com
               : query.neq('status', 'Archived')
           if (['Gmail', 'Discord', 'Manual'].includes(tab)) query = query.eq('source', tab)
           if (tab === 'Gmail' && label) query = query.contains('source_labels', [label])
+          // Subject search matches anywhere in the subject, ignoring case; % and _ are typed literally.
+          if (subject) query = query.ilike('subject', `%${subject.replace(/[\\%_]/g, '\\$&')}%`)
         }
         return query
       }
