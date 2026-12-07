@@ -1,21 +1,11 @@
 // Custom reports: reports people build themselves, in folders. Each report is a page of widgets (number tiles,
 // charts, tables, timelines) that are dragged into place. Reports are private until shared with the whole account.
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type FormEvent,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import {
   BarChart3,
   ChevronDown,
   ChevronRight,
   Copy,
-  Download,
   FileText,
   Folder,
   FolderPlus,
@@ -27,21 +17,16 @@ import {
   Plus,
   Printer,
   Search,
-  Settings2,
   Table2,
-  Trash2,
   Type,
   Users,
   Hash,
   GanttChartSquare,
-  Eye,
   EyeOff,
   LayoutTemplate,
-  RotateCcw,
   BarChartHorizontal,
   Pencil,
   Database,
-  Pin,
   Sparkles,
 } from 'lucide-react'
 import { businessDateKey, useBusinessDate } from '../../../shared/businessDate'
@@ -57,20 +42,15 @@ import type {
 import { Dialog, Notice, Popover } from '../../../shared/ui'
 import { conflictItem, needsUpgrade, reportApi } from './reportApi'
 import {
-  computeWidget,
   RANGE_LABELS,
   rangeDates,
   niceDate,
-  SOURCES,
   sourceFields,
   sourceRecords,
-  unsupportedReportFilters,
-  widgetCsv,
   type Field,
   type Rec,
   type ReportData,
 } from './reportData'
-import { csvText } from '../../../shared/csv'
 import {
   emptyDefinition,
   freeSpot,
@@ -90,14 +70,10 @@ import {
   type WidgetKind,
 } from './reportModel'
 import { ReportCanvas, WIDGET_TYPE } from './ReportCanvas'
-import { WidgetBody } from './ReportWidgets'
 import { WidgetEditor } from './WidgetEditor'
 import { DataExplorer } from '../explorer/DataExplorer'
-import { QueryResultView, useQueryRun, type QueryRunner } from '../explorer/QueryResult'
 import { QueryWidgetEditor } from '../explorer/QueryWidgetEditor'
-import { reportFiltersIgnored, reportQueryParams, type ReportFilterValues } from '../explorer/reportParams'
-import { resultCsv } from '../explorer/resultView'
-import type { SqlValue } from '../explorer/sqlEngine'
+import { type ReportFilterValues } from '../explorer/reportParams'
 import { useExplorerData } from '../explorer/useExplorerData'
 import { ShareImage } from './ShareImage'
 import { useTrackerData } from './useReportSources'
@@ -105,6 +81,9 @@ import { JarvisReportDialog } from '../explorer/Jarvis'
 import { pinReportWidget } from '../../action-center/useActionCenterLayout'
 import './customReports.css'
 import '../explorer/dataExplorer.css'
+import { FolderMenu, ItemMenu } from './ReportMenus'
+import { QueryWidgetCard, WidgetCard } from './ReportWidgetCards'
+import { NameDialog, SaveTemplateDialog, NewReportDialog } from './ReportDialogs'
 
 const SELECTED_KEY = 'ba.reports.custom.selected'
 const COLLAPSED_KEY = 'ba.reports.custom.collapsed'
@@ -124,7 +103,6 @@ const writeStore = (key: string, value: string) => {
     // Private windows and full storage: the choice is simply not remembered.
   }
 }
-
 const QUERY_ENTRY: { kind: WidgetKind; icon: ReactNode } = { kind: 'query', icon: <Database size={16} /> }
 const PALETTE: { kind: WidgetKind; icon: ReactNode }[] = [
   { kind: 'metric', icon: <Hash size={16} /> },
@@ -137,25 +115,6 @@ const PALETTE: { kind: WidgetKind; icon: ReactNode }[] = [
   { kind: 'heading', icon: <Heading size={16} /> },
   { kind: 'note', icon: <Type size={16} /> },
 ]
-
-function downloadCsv(name: string, rows: string[][]) {
-  // Formula-safe: text such as an email subject starting with = stays text when the file is opened.
-  const blob = new Blob([csvText(rows)], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'report'}.csv`
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-/** SQL widgets need explicit report-filter parameters in their WHERE clause. */
-function queryFilterWarnings(sql: string, filters: ReportFilterValues): string[] {
-  const whereMatch = /\bwhere\b([\s\S]*?)(?:\bgroup\s+by\b|\bhaving\b|\border\s+by\b|\blimit\b|;|$)/i.exec(sql)
-  const where = whereMatch?.[1] || ''
-  return reportFiltersIgnored(where, filters)
-}
-
 type Props = {
   clients: Client[]
   projects: Project[]
@@ -173,7 +132,6 @@ type Props = {
   /** Work Hub, whose messages the Data explorer can read. */
   canUseInbox: boolean
 }
-
 export default function CustomReports(props: Props) {
   const { currentUser, canUseTrackers, canExplore } = props
   const today = useBusinessDate()
@@ -1367,626 +1325,5 @@ export default function CustomReports(props: Props) {
         </Dialog>
       )}
     </section>
-  )
-}
-
-/** The More menu of a report or a template. */
-function ItemMenu({
-  item,
-  isAdmin,
-  folders,
-  onClose,
-  onRename,
-  onShare,
-  onHide,
-  onMove,
-  onSaveTemplate,
-  onDelete,
-}: {
-  item: ReportItem
-  isAdmin: boolean
-  folders: ReportItem[]
-  onClose: () => void
-  onRename: () => void
-  onShare: (shared: boolean) => void
-  onHide: (hidden: boolean) => void
-  onMove: (folderId: string) => void
-  onSaveTemplate: () => void
-  onDelete: () => void
-}) {
-  const run = (action: () => void) => () => {
-    onClose()
-    action()
-  }
-  const template = item.kind === 'template'
-  const folderIds = new Set(folders.map(folder => folder.id))
-  return (
-    <div className="crp-menu">
-      {item.canEdit && (
-        <button type="button" onClick={run(onRename)}>
-          <Pencil size={14} /> Rename and describe
-        </button>
-      )}
-      {!template && (
-        <button type="button" onClick={run(onSaveTemplate)}>
-          <LayoutTemplate size={14} /> Save as a template
-        </button>
-      )}
-      {!template && item.canEdit && (
-        <button type="button" onClick={run(() => onShare(!item.shared))}>
-          {item.shared ? <Lock size={14} /> : <Users size={14} />}
-          {item.shared ? 'Make private' : 'Share with everyone'}
-        </button>
-      )}
-      {template && isAdmin && item.canEdit && !item.shared && (
-        <button type="button" onClick={run(() => onShare(true))}>
-          <Users size={14} /> Make it a template for everyone
-        </button>
-      )}
-      {template && isAdmin && item.shared && !item.templateKey && (
-        <button type="button" onClick={run(() => onShare(false))}>
-          <Lock size={14} /> Keep it as my own template
-        </button>
-      )}
-      {template && isAdmin && item.shared && (
-        <button type="button" onClick={run(() => onHide(!item.hidden))}>
-          {item.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
-          {item.hidden ? 'Show to everyone again' : 'Hide from everyone'}
-        </button>
-      )}
-      {!template && item.canEdit && (
-        <label className="crp-menu-field">
-          <span>
-            <Folder size={14} /> Folder
-          </span>
-          <select
-            value={folderIds.has(item.folderId) ? item.folderId : ''}
-            onChange={event => {
-              onClose()
-              onMove(event.target.value)
-            }}
-          >
-            <option value="">Not in a folder</option>
-            {folders
-              .filter(folder => folder.canEdit || folder.shared)
-              .map(folder => (
-                <option key={folder.id} value={folder.id}>
-                  {folder.name}
-                </option>
-              ))}
-          </select>
-        </label>
-      )}
-      {item.canEdit && !item.builtIn && (
-        <button type="button" className="danger" onClick={run(onDelete)}>
-          {template && item.templateKey ? <RotateCcw size={14} /> : <Trash2 size={14} />}
-          {template ? (item.templateKey ? 'Reset to the suggested version' : 'Delete template') : 'Delete report'}
-        </button>
-      )}
-    </div>
-  )
-}
-
-function FolderMenu({
-  folder,
-  onRename,
-  onShare,
-  onDelete,
-}: {
-  folder: ReportItem
-  onRename: () => void
-  onShare: () => void
-  onDelete: () => void
-}) {
-  const [open, setOpen] = useState(false)
-  const anchor = useRef<HTMLButtonElement>(null)
-  return (
-    <>
-      <button
-        type="button"
-        ref={anchor}
-        className="crp-icon small"
-        aria-label={`${folder.name} options`}
-        aria-expanded={open}
-        onClick={() => setOpen(value => !value)}
-      >
-        <MoreHorizontal size={14} />
-      </button>
-      {open && (
-        <Popover anchor={anchor} onClose={() => setOpen(false)} label="Folder" minWidth={210}>
-          <div className="crp-menu">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                onRename()
-              }}
-            >
-              <Pencil size={14} /> Rename
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                onShare()
-              }}
-            >
-              {folder.shared ? <Lock size={14} /> : <Users size={14} />}
-              {folder.shared ? 'Make private' : 'Share folder with everyone'}
-            </button>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => {
-                setOpen(false)
-                onDelete()
-              }}
-            >
-              <Trash2 size={14} /> Delete folder
-            </button>
-          </div>
-        </Popover>
-      )}
-    </>
-  )
-}
-
-/** One widget on the page: its title, its actions, and what it shows. */
-function WidgetCard({
-  widget,
-  filters,
-  editing,
-  today,
-  fieldsFor,
-  recordsFor,
-  trackerProblem,
-  onPin,
-  onEdit,
-  onDuplicate,
-  onRemove,
-}: {
-  widget: Widget
-  filters: ReportFilters
-  editing: boolean
-  today: string
-  fieldsFor: (source: SourceId, trackerId?: string) => Field[]
-  recordsFor: (source: SourceId, trackerId?: string) => Rec[]
-  trackerProblem: string
-  /** Pins the widget to the person's Action Center (saved reports, not while editing). */
-  onPin?: () => void
-  onEdit?: () => void
-  onDuplicate?: () => void
-  onRemove?: () => void
-}) {
-  const fields = fieldsFor(widget.source, widget.trackerId)
-  const records = recordsFor(widget.source, widget.trackerId)
-  // Moving or resizing a widget does not change its numbers, so they are kept while it is dragged.
-  const settings = JSON.stringify({ ...widget, x: 0, y: 0, w: 0, h: 0 })
-  const computed = useMemo(
-    () => (trackerProblem ? null : computeWidget(widget, records, fields, filters, today)),
-    [settings, records, fields, filters, today, trackerProblem],
-  )
-  const filterWarnings = unsupportedReportFilters(widget, filters, fields, today)
-  const isText = widget.kind === 'heading' || widget.kind === 'note'
-  const title = widget.title || (isText ? '' : WIDGET_LABELS[widget.kind])
-  const source = SOURCES.find(item => item.id === widget.source)?.label
-  return (
-    <>
-      {(title || editing) && (
-        <div className="crp-card-head">
-          <h3 title={title}>{title}</h3>
-          {!isText && !editing && computed && (
-            <button
-              type="button"
-              className="crp-icon small no-print"
-              aria-label={`Download ${title} as CSV`}
-              title="Download as CSV"
-              onClick={() => downloadCsv(title || 'widget', widgetCsv(widget, computed, fields))}
-            >
-              <Download size={13} />
-            </button>
-          )}
-          {!isText && !editing && onPin && (
-            <button
-              type="button"
-              className="crp-icon small no-print"
-              aria-label={`Pin ${title} to the Action Center`}
-              title="Pin to Action Center"
-              onClick={onPin}
-            >
-              <Pin size={13} />
-            </button>
-          )}
-          {editing && (
-            <span className="crp-card-tools">
-              <button
-                type="button"
-                className="crp-icon small"
-                aria-label="Settings"
-                title={isText ? 'Settings' : `Settings · from ${source}`}
-                onClick={onEdit}
-              >
-                <Settings2 size={14} />
-              </button>
-              <button
-                type="button"
-                className="crp-icon small"
-                aria-label="Duplicate"
-                title="Duplicate"
-                onClick={onDuplicate}
-              >
-                <Copy size={13} />
-              </button>
-              <button type="button" className="crp-icon small" aria-label="Remove" title="Remove" onClick={onRemove}>
-                <Trash2 size={13} />
-              </button>
-            </span>
-          )}
-        </div>
-      )}
-      <div className="crp-card-body" onDoubleClick={editing ? onEdit : undefined}>
-        {filterWarnings.length > 0 && (
-          <div className="crp-filter-warning" role="status">
-            Report filters not applied to this widget: {filterWarnings.join(', ')}. Choose a matching date field or add
-            matching Client, Project, or Person columns to the tracker.
-          </div>
-        )}
-        <WidgetBody widget={widget} computed={computed} fields={fields} today={today} problem={trackerProblem} />
-      </div>
-    </>
-  )
-}
-
-/** A query widget on a report: runs its SQL in the browser whenever the report's data or filters change. */
-function QueryWidgetCard({
-  widget,
-  editing,
-  today,
-  run,
-  canEditCell,
-  saveCell,
-  refresh,
-  filters,
-  onEdit,
-  onDuplicate,
-  onRemove,
-}: {
-  widget: Widget
-  editing: boolean
-  today: string
-  run: QueryRunner
-  canEditCell?: (table: string, column: string) => boolean
-  saveCell?: (table: string, rowId: string, column: string, text: string) => Promise<SqlValue>
-  refresh: unknown
-  filters: ReportFilterValues
-  onEdit?: () => void
-  onDuplicate?: () => void
-  onRemove?: () => void
-}) {
-  const sql = widget.query?.sql || ''
-  const filterWarnings = queryFilterWarnings(sql, filters)
-  const query = widget.query ? { ...widget.query, params: reportQueryParams(widget.query, filters) } : undefined
-  const { result: ran, error, running } = useQueryRun(run, query, refresh)
-  const title = widget.title || WIDGET_LABELS.query
-  // Values typed into the table since it last ran, shown until the next run brings them back from the tracker.
-  const [typed, setTyped] = useState<Record<string, SqlValue>>({})
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new run replaces what was typed
-  useEffect(() => setTyped({}), [ran])
-  const source = ran?.source
-  const result =
-    ran && source && Object.keys(typed).length
-      ? {
-          ...ran,
-          rows: ran.rows.map((row, rowIndex) =>
-            row.map((value, index) => {
-              const key = `${source.rowIds[rowIndex]}:${index}`
-              return key in typed ? typed[key] : value
-            }),
-          ),
-        }
-      : ran
-  const edit =
-    !editing && source && canEditCell && saveCell
-      ? {
-          columns: source.columns.map(column => Boolean(column && canEditCell(source.table, column))),
-          save: async (rowIndex: number, index: number, text: string) => {
-            const rowId = source.rowIds[rowIndex]
-            const column = source.columns[index]
-            if (!rowId || !column) throw new Error('This cell cannot be edited.')
-            const value = await saveCell(source.table, rowId, column, text)
-            setTyped(current => ({ ...current, [`${rowId}:${index}`]: value }))
-          },
-        }
-      : undefined
-  return (
-    <>
-      <div className="crp-card-head">
-        <h3 title={title}>{title}</h3>
-        {!editing && result && (
-          <button
-            type="button"
-            className="crp-icon small no-print"
-            aria-label={`Download ${title} as CSV`}
-            title="Download as CSV"
-            onClick={() => downloadCsv(title, resultCsv(result))}
-          >
-            <Download size={13} />
-          </button>
-        )}
-        {editing && onEdit && (
-          <span className="crp-card-tools">
-            <button
-              type="button"
-              className="crp-icon small"
-              aria-label="Settings"
-              title="Settings · SQL query"
-              onClick={onEdit}
-            >
-              <Settings2 size={14} />
-            </button>
-            <button
-              type="button"
-              className="crp-icon small"
-              aria-label="Duplicate"
-              title="Duplicate"
-              onClick={onDuplicate}
-            >
-              <Copy size={13} />
-            </button>
-            <button type="button" className="crp-icon small" aria-label="Remove" title="Remove" onClick={onRemove}>
-              <Trash2 size={13} />
-            </button>
-          </span>
-        )}
-      </div>
-      <div className="crp-card-body dx-card-body" onDoubleClick={editing ? onEdit : undefined}>
-        {filterWarnings.length > 0 && (
-          <div className="crp-filter-warning" role="status">
-            This SQL query does not use report filter parameters for: {filterWarnings.join(', ')}. Add the corresponding
-            parameters to its WHERE clause.
-          </div>
-        )}
-        {error ? (
-          <div className="crp-empty dx-error">{error}</div>
-        ) : result ? (
-          <QueryResultView result={result} view={widget.query?.view || 'table'} today={today} edit={edit} />
-        ) : (
-          <div className="crp-empty">{running ? 'Running the query…' : ''}</div>
-        )}
-      </div>
-    </>
-  )
-}
-
-function NewReportDialog({
-  folders,
-  templates,
-  initial,
-  busy,
-  error,
-  onClose,
-  onCreate,
-}: {
-  folders: ReportItem[]
-  templates: ReportItem[]
-  /** The template chosen to start with. */
-  initial?: string
-  busy: boolean
-  /** Why the last attempt failed. Shown here: the page behind the dialog is covered. */
-  error?: string
-  onClose: () => void
-  onCreate: (
-    body: { name: string; description: string; folderId: string; shared: boolean },
-    template: ReportDefinition,
-  ) => void
-}) {
-  const [chosenId, setChosenId] = useState(initial && templates.some(item => item.id === initial) ? initial : '')
-  const [name, setName] = useState('')
-  const [folderId, setFolderId] = useState('')
-  const [shared, setShared] = useState(false)
-  const chosen = templates.find(item => item.id === chosenId) || null
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const title = name.trim() || chosen?.name || 'Untitled report'
-    // The report gets its own copy, with new widget ids, so changing the template later leaves it alone.
-    const definition: ReportDefinition = chosen ? JSON.parse(JSON.stringify(chosen.definition)) : emptyDefinition()
-    definition.widgets = definition.widgets.map(widget => ({ ...widget, id: newId() }))
-    onCreate({ name: title, description: chosen?.description || '', folderId, shared }, definition)
-  }
-  const option = (item: ReportItem | null) => (
-    <button
-      type="button"
-      key={item?.id || 'blank'}
-      className={(item?.id || '') === chosenId ? 'on' : ''}
-      aria-pressed={(item?.id || '') === chosenId}
-      onClick={() => setChosenId(item?.id || '')}
-    >
-      <strong>{item ? item.name : 'Blank page'}</strong>
-      <span>
-        {item
-          ? item.description || `${item.definition.widgets.length} widgets`
-          : 'An empty page. Drag widgets onto it.'}
-      </span>
-    </button>
-  )
-  return (
-    <Dialog title="New report" onClose={onClose} busy={busy} size="medium">
-      <form className="crp-dialog-body" onSubmit={submit}>
-        {error && <Notice kind="error">{error}</Notice>}
-        <p className="crp-tree-label">Start from</p>
-        <div className="crp-templates">
-          {option(null)}
-          {templates.filter(item => item.shared).map(option)}
-        </div>
-        {templates.some(item => !item.shared) && (
-          <>
-            <p className="crp-tree-label">Your templates</p>
-            <div className="crp-templates">{templates.filter(item => !item.shared).map(option)}</div>
-          </>
-        )}
-        <label className="crp-form-row">
-          <span>Name</span>
-          <input
-            value={name}
-            maxLength={120}
-            placeholder={chosen?.name || 'Untitled report'}
-            onChange={event => setName(event.target.value)}
-          />
-        </label>
-        <label className="crp-form-row">
-          <span>Folder</span>
-          <select value={folderId} onChange={event => setFolderId(event.target.value)}>
-            <option value="">Not in a folder</option>
-            {folders.map(folder => (
-              <option key={folder.id} value={folder.id}>
-                {folder.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="crp-check">
-          <input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)} />
-          Share with everyone on the account (they see it with their own data access)
-        </label>
-        <div className="k-dialog-actions">
-          <span className="crp-spacer" />
-          <button type="button" className="crp-btn" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="crp-btn primary" disabled={busy}>
-            {busy ? 'Creating…' : 'Create report'}
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  )
-}
-
-function SaveTemplateDialog({
-  item,
-  isAdmin,
-  busy,
-  error,
-  onClose,
-  onSave,
-}: {
-  item: ReportItem
-  isAdmin: boolean
-  busy: boolean
-  error?: string
-  onClose: () => void
-  onSave: (name: string, description: string, shared: boolean) => void
-}) {
-  const [name, setName] = useState(item.name)
-  const [description, setDescription] = useState(item.description)
-  const [shared, setShared] = useState(false)
-  return (
-    <Dialog title="Save as a template" onClose={onClose} busy={busy}>
-      <form
-        className="crp-dialog-body"
-        onSubmit={event => {
-          event.preventDefault()
-          if (name.trim()) onSave(name.trim(), description.trim(), isAdmin && shared)
-        }}
-      >
-        {error && <Notice kind="error">{error}</Notice>}
-        <p className="crp-muted">
-          The template keeps this report&apos;s widgets and filters. Reports started from it get their own copy.
-        </p>
-        <label className="crp-form-row">
-          <span>Template name</span>
-          <input value={name} maxLength={120} required onChange={event => setName(event.target.value)} />
-        </label>
-        <label className="crp-form-row">
-          <span>What it is for</span>
-          <textarea
-            rows={3}
-            maxLength={500}
-            value={description}
-            onChange={event => setDescription(event.target.value)}
-          />
-        </label>
-        {isAdmin ? (
-          <label className="crp-check">
-            <input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)} />A template for
-            everyone on the account (otherwise only you see it)
-          </label>
-        ) : (
-          <p className="crp-muted">Only you see this template. An Administrator can add templates for everyone.</p>
-        )}
-        <div className="k-dialog-actions">
-          <span className="crp-spacer" />
-          <button type="button" className="crp-btn" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="crp-btn primary" disabled={busy || !name.trim()}>
-            {busy ? 'Saving…' : 'Save template'}
-          </button>
-        </div>
-      </form>
-    </Dialog>
-  )
-}
-
-function NameDialog({
-  item,
-  busy,
-  error,
-  onClose,
-  onSave,
-}: {
-  /** The report or folder to rename; none for a new folder. */
-  item: ReportItem | null
-  busy: boolean
-  error?: string
-  onClose: () => void
-  onSave: (name: string, description: string, shared: boolean) => void
-}) {
-  const [name, setName] = useState(item?.name || '')
-  const [description, setDescription] = useState(item?.description || '')
-  const [shared, setShared] = useState(false)
-  const isReport = Boolean(item && item.kind !== 'folder')
-  return (
-    <Dialog title={item ? `Rename ${item.kind}` : 'New folder'} onClose={onClose} busy={busy}>
-      <form
-        className="crp-dialog-body"
-        onSubmit={event => {
-          event.preventDefault()
-          if (name.trim()) onSave(name.trim(), description.trim(), shared)
-        }}
-      >
-        {error && <Notice kind="error">{error}</Notice>}
-        <label className="crp-form-row">
-          <span>Name</span>
-          <input value={name} maxLength={120} autoFocus required onChange={event => setName(event.target.value)} />
-        </label>
-        {isReport && (
-          <label className="crp-form-row">
-            <span>Description</span>
-            <textarea
-              rows={3}
-              maxLength={500}
-              value={description}
-              onChange={event => setDescription(event.target.value)}
-            />
-          </label>
-        )}
-        {!item && (
-          <label className="crp-check">
-            <input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)} />
-            Share the folder with everyone (each report in it is still shared on its own)
-          </label>
-        )}
-        <div className="k-dialog-actions">
-          <span className="crp-spacer" />
-          <button type="button" className="crp-btn" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="crp-btn primary" disabled={busy || !name.trim()}>
-            {busy ? 'Saving…' : item ? 'Save' : 'Create folder'}
-          </button>
-        </div>
-      </form>
-    </Dialog>
   )
 }
