@@ -77,9 +77,13 @@ function fixture(options: { failLink?: boolean } = {}) {
         if (char === '\\') {
           i += 1
           source += literal(pattern[i] ?? '')
-        } else if (char === '%') source += '.*'
-        else if (char === '_') source += '.'
-        else source += literal(char)
+        } else if (char === '%') {
+          source += '.*'
+        } else if (char === '_') {
+          source += '.'
+        } else {
+          source += literal(char)
+        }
       }
       const matcher = new RegExp(`^${source}$`, 'is')
       this.conditions.push(x => matcher.test(String(x[key] ?? '')))
