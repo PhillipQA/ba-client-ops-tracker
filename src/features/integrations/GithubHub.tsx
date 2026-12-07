@@ -16,6 +16,7 @@ import ClientSelect from '../../shared/ui/SearchSelect'
 import { businessDateKey } from '../../shared/businessDate'
 import { dueDay, dueText, duration, involvement, priorityLabels } from './gitlabDetails'
 import AddToGitTracker from '../trackers/AddToGitTracker'
+import { requestJson, type HttpMethod } from '../../shared/http'
 
 class ApiError extends Error {
   constructor(
@@ -25,17 +26,14 @@ class ApiError extends Error {
     super(message)
   }
 }
-async function apiRequest(root: string, path: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
-  const response = await fetch(root + path, {
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+function apiRequest(root: string, path: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
+  return requestJson(root + path, {
+    method: method as HttpMethod,
+    body,
     signal,
+    fallback: 'Ticket request failed.',
+    error: (message, _status, result) => new ApiError(message, result.retryAfterSeconds),
   })
-  const result = await response.json()
-  if (!response.ok) throw new ApiError(result.error || 'Ticket request failed.', result.retryAfterSeconds)
-  return result
 }
 export type Props = {
   provider?: 'github' | 'gitlab'

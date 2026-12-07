@@ -1,4 +1,5 @@
 import type { ActivityLog, AppNotification, TaskEvidence, WorkItem } from '../../shared/types'
+import { http } from '../../shared/http'
 
 export const TASK_EVIDENCE_MAX_BYTES = 10 * 1024 * 1024
 
@@ -23,37 +24,21 @@ function fileToBase64(file: File) {
   })
 }
 
-async function responseBody(response: Response) {
-  return response.json().catch(() => ({})) as Promise<Record<string, unknown>>
-}
-
 export async function uploadTaskEvidence(taskId: string, file: File): Promise<TaskEvidenceMutationResult> {
   if (file.size > TASK_EVIDENCE_MAX_BYTES) throw new Error('Evidence files must be 10 MB or smaller.')
   const dataBase64 = await fileToBase64(file)
-  const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/evidence`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'same-origin',
-    body: JSON.stringify({
-      fileName: file.name,
-      mimeType: file.type || 'application/octet-stream',
-      fileSize: file.size,
-      dataBase64,
-    }),
-  })
-  const body = await responseBody(response)
-  if (!response.ok) throw new Error(String(body.error || 'Could not upload evidence.'))
-  return body as unknown as TaskEvidenceMutationResult
+  return http.post<TaskEvidenceMutationResult>(
+    `/api/tasks/${encodeURIComponent(taskId)}/evidence`,
+    { fileName: file.name, mimeType: file.type || 'application/octet-stream', fileSize: file.size, dataBase64 },
+    { fallback: 'Could not upload evidence.' },
+  )
 }
 
 export async function deleteTaskEvidence(taskId: string, evidenceId: string): Promise<TaskEvidenceMutationResult> {
-  const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(evidenceId)}`, {
-    method: 'DELETE',
-    credentials: 'same-origin',
-  })
-  const body = await responseBody(response)
-  if (!response.ok) throw new Error(String(body.error || 'Could not delete evidence.'))
-  return body as unknown as TaskEvidenceMutationResult
+  return http.delete<TaskEvidenceMutationResult>(
+    `/api/tasks/${encodeURIComponent(taskId)}/evidence/${encodeURIComponent(evidenceId)}`,
+    { bare: true, fallback: 'Could not delete evidence.' },
+  )
 }
 
 export function taskEvidenceUrl(taskId: string, evidence: TaskEvidence) {

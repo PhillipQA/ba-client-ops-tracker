@@ -44,6 +44,7 @@ import {
   setRole,
   suggestedSubtasks,
 } from './importHeaders'
+import { googlePermissionUrl } from '../../shared/googlePermission'
 
 type Props = {
   /** Importing into a tracker that exists, or into a new one made from the file or Sheet. */
@@ -174,12 +175,7 @@ export default function TrackerImportDialog({
   }, [kind, google?.connected, query])
   const allowSheets = async (excel = false) => {
     try {
-      const response = await fetch(`/api/communications/gmail/connect?sheets=1${excel ? '&excel=1' : ''}`, {
-        credentials: 'same-origin',
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok || !result.url) throw new Error(result.error || 'Could not start the Google permission step.')
-      window.location.assign(result.url)
+      window.location.assign(await googlePermissionUrl(`sheets=1${excel ? '&excel=1' : ''}`))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start the Google permission step.')
     }

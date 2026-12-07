@@ -14,6 +14,7 @@ import {
   gitlabRequest,
   gitlabBaseUrl,
 } from './gitlab-api'
+import { containsLike } from '../core/like'
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => any
 // Sync runs in steps across requests, so it can stop and pick up again:
@@ -603,7 +604,7 @@ export function registerGitlab(
         if (state !== 'all') query = query.eq('state', state)
         if (repo) query = query.eq('repository', repo)
         if (qa) query = query.eq('qa_status', qa)
-        if (q) query = query.ilike('title', `%${q.replace(/[\\%_]/g, '\\$&')}%`)
+        if (q) query = query.ilike('title', containsLike(q))
         if (label) query = query.contains('labels', [label])
         if (milestone) query = query.eq('milestone', milestone)
         if (due === 'overdue') query = query.lt('due_date', today)
