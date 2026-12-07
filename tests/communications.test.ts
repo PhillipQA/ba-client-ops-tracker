@@ -701,7 +701,8 @@ test('pagination filters before counting, reaches older records and isolates thr
     records.find(x => x.id === 'message-0011').subject = '100% done'
     const invoices = await get('/api/communications?page=1&pageSize=5&tab=Gmail&label=pos&q=%20invoice%20')
     assert.equal(invoices.body.total, 2)
-    assert.deepEqual(invoices.body.items.map((x: any) => x.id).sort(), ['message-0007', 'message-0009'])
+    const invoiceIds: string[] = invoices.body.items.map((x: any) => x.id)
+    assert.deepEqual(invoiceIds.sort(), ['message-0007', 'message-0009'])
     const literal = await get(`/api/communications?page=1&pageSize=5&tab=Gmail&q=${encodeURIComponent('0%')}`)
     assert.deepEqual(literal.body.items.map((x: any) => x.id), ['message-0011'])
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Gmail&q=nothing-matches')).body.total, 0)
