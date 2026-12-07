@@ -48,7 +48,8 @@ export async function replyAllPrefill(received: ReplyableEmail, taskIds: string[
 }
 
 const sentByMe = (email: ReplyableEmail) => Boolean(email.source_labels?.includes('SENT'))
-const json = <T>(url: string): Promise<T> => http.get<T>(url, { bare: true, noStore: true, fallback: 'Request failed.' })
+const json = <T>(url: string): Promise<T> =>
+  http.get<T>(url, { bare: true, noStore: true, fallback: 'Request failed.' })
 
 /**
  * The email to reply to for some work: the newest Gmail email linked to it (or to its parent task or subtasks),
