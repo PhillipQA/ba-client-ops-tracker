@@ -50,9 +50,9 @@ export default function AttachmentList({ message, drive }: { message: Message; d
     setPicking(index)
     setTargets(null)
     try {
-      const result = (await request(`/api/communications/${encodeURIComponent(message.id)}/drive-targets`)) as {
-        targets: DriveTarget[]
-      }
+      const result = await request<{ targets: DriveTarget[] }>(
+        `/api/communications/${encodeURIComponent(message.id)}/drive-targets`,
+      )
       setTargets(result.targets)
       setTarget(result.targets[0]?.id || '')
     } catch (e) {
@@ -71,7 +71,7 @@ export default function AttachmentList({ message, drive }: { message: Message; d
     setError('')
     setDriveNote('')
     try {
-      const result = await requestJson(
+      const result = await requestJson<{ code?: string; error?: string; file?: { url?: string } }>(
         `/api/communications/${encodeURIComponent(message.id)}/attachments/${index}/drive`,
         {
           body: { taskId: chosen.id },
@@ -80,10 +80,11 @@ export default function AttachmentList({ message, drive }: { message: Message; d
         },
       )
       const where = chosen.kind === 'Subtask' ? `subtask “${chosen.title}”` : `task “${chosen.title}”`
-      if (result.file?.url) setSaved(previous => ({ ...previous, [index]: { url: result.file.url, where } }))
+      const url = result.file?.url
+      if (url) setSaved(previous => ({ ...previous, [index]: { url, where } }))
       setPicking(null)
       if (result.code === 'ALREADY_SAVED') {
-        setDriveNote(result.error)
+        setDriveNote(result.error || 'This attachment is already in Google Drive.')
         return
       }
       try {
