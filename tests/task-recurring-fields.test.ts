@@ -223,7 +223,8 @@ test('wiring: every close goes through recurrence, forms, table, search, setting
   const save = read('src/app/state/useWorkspaceSave.ts')
   assert.match(save, /const repeated = withRecurrences\(/)
   assert.match(save, /Repeating task: made the next/)
-  const forms = read('src/features/tasks/TaskForms.tsx')
+  // The new-task form and the edit form (TaskEditForm.tsx) together.
+  const forms = read('src/features/tasks/TaskForms.tsx') + read('src/features/tasks/TaskEditForm.tsx')
   assert.match(forms, /<RepeatField/)
   assert.match(forms, /<CustomFieldInputs/)
   assert.match(forms, /recurrence: parent \? undefined : repeat/)
