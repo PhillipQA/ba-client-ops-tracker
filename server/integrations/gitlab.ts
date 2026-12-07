@@ -82,7 +82,7 @@ export function registerGitlab(
             e instanceof IntegrationError
               ? e.message
               : missingColumn
-                ? 'GitLab tickets need a database update: run database/migrations/schema-v41-gitlab-involvement.sql.'
+                ? 'GitLab tickets need a database update: run database/migrations.sql (schema v41).'
                 : 'GitLab storage is unavailable. Check the database connection; a new database needs database/schema.sql.',
           ...(e instanceof GitlabError && e.retryAfterSeconds ? { retryAfterSeconds: e.retryAfterSeconds } : {}),
         })

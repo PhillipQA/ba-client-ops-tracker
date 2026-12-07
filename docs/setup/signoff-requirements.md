@@ -26,7 +26,7 @@ Template notes for custom uploads:
 - UAT and Training dates print as `MM/DD/YYYY`, or `MM/DD/YYYY to MM/DD/YYYY` for a range, through `{uat_date}` and `{training_date}`.
 - Section wording is plain text. Bold, underline and superscript emphasis from the supplied forms is not carried.
 
-Built-in generation needs no new template row. Apply `database/migrations/schema-v22-signoff-form-templates.sql` to manage optional custom templates for the new forms in Settings.
+Built-in generation needs no new template row. Optional custom templates for the new forms are managed in Settings; their database support (schema v22) is already in `database/schema.sql`.
 
 ## v0.6.80 update
 
@@ -55,7 +55,7 @@ Confirmed October 11, 2026. The module is **Sign Off Document**, with a toggle f
 | Acknowledgement | `acknowledgement` |
 | Approval rows | Indexed iRipple/client name and title fields, expanded from the first approval row |
 
-Built-in generation requires no new template row. Apply `database/migrations/schema-v21-golive-template.sql` to manage optional custom Go Live templates in Settings. The uploaded source document remains unchanged.
+Built-in generation requires no new template row. Optional custom Go Live templates are managed in Settings; their database support (schema v21) is already in `database/schema.sql`. The uploaded source document remains unchanged.
 
 ## Original production requirements
 

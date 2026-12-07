@@ -13,6 +13,10 @@ import { changedRows } from '../server/services/record-changes'
 import { loadCloudStore, queueCloudStoreSave, resetCloudSession } from '../src/app/cloudStore'
 
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
 const task = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: id, status: 'Open', ...extra })
 const workspace = (items: any[], extra: Record<string, unknown> = {}) => ({
   schemaVersion: 6,
@@ -235,9 +239,9 @@ test('wiring: PATCH /api/store/changes shares the save checks; schema v46 writes
   )
   assert.match(tenant, /db\.rpc\('save_tenant_state_v16'/, 'the full save is still there')
 
-  const migration = read('database/migrations/schema-v46-changed-record-saves.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 46)
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.save_tenant_changes_v1\(/)
-  assert.match(migration, /46 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v46 section')
   for (const sql of [migration, read('database/schema.sql')]) {
     assert.match(sql, /errcode = 'BA046'/)
     assert.match(sql, /errcode = '40001'/, 'the same revision check as v16')

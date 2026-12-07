@@ -832,7 +832,7 @@ export default function InternalAdmin({
                               <small>
                                 {dashboard?.seedsExemptReady
                                   ? 'For someone Seeds does not list, or has removed. Sign in with Google always needs Seeds.'
-                                  : 'Needs database schema v43: run database/migrations/schema-v43-seeds-exemptions.sql.'}
+                                  : 'Needs database schema v43: run database/migrations.sql.'}
                               </small>
                             </div>
                           )}

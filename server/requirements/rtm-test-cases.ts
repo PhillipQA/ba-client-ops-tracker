@@ -18,7 +18,7 @@ type User = RtmUser
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const MISSING_TABLE =
-  'Test cases need database update schema v48. Ask whoever manages the database to run database/migrations/schema-v48-rtm-test-cases.sql.'
+  'Test cases need database update schema v48. Ask whoever manages the database to run database/migrations.sql.'
 
 export function registerRtmTestCaseRoutes(app: Express, deps: RtmRouteDeps) {
   const { db } = deps

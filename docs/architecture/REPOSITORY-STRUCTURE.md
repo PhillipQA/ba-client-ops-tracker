@@ -30,7 +30,7 @@ Pages receive the app state as one `app` prop (`AppState` from `src/app/useAppSt
 
 | Path | Contents |
 | --- | --- |
-| `database/` | `schema.sql`, which sets up a new PostgreSQL database; later schema changes go in `migrations/` |
+| `database/` | `schema.sql`, which sets up a new PostgreSQL database, and `migrations.sql`, which updates an existing one |
 | `templates/` | Controlled document-generation templates |
 | `public/` | Static browser assets |
 | `scripts/` | The functional-check runner and the CI test and lint summaries |
@@ -43,7 +43,7 @@ Pages receive the app state as one `app` prop (`AppState` from `src/app/useAppSt
 
 1. Keep setup and deployment guidance in the README; put longer guides in `docs/setup/`.
 2. Add each change to the top of `CHANGELOG.md`, saying whether the database changes and what to run.
-3. Database changes: add `database/migrations/schema-vNN-<what>.sql` for existing databases and fold the same change into `database/schema.sql` (see [database/README.md](../../database/README.md)).
+3. Database changes: add a `-- Schema vNN:` section to `database/migrations.sql` for existing databases and make the same change in `database/schema.sql` (see [database/README.md](../../database/README.md)).
 4. Keep environment secrets, builds, dependencies and logs out of source control.
 5. New screens and their code go in a feature folder; move code to `src/shared/` only once a second feature needs it.
 6. Call the API through `src/shared/http.ts` and build dialogs and popovers from `src/shared/ui`.

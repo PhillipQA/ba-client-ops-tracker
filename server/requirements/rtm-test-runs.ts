@@ -44,7 +44,7 @@ type ResultRow = { run_id: string; case_id: string; status: string; data: TestRe
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const UNAVAILABLE = 'Test runs are unavailable right now. Try again in a moment.'
 const MISSING_TABLE =
-  'Test runs need database update schema v49. Ask whoever manages the database to run database/migrations/schema-v49-rtm-test-runs.sql.'
+  'Test runs need database update schema v49. Ask whoever manages the database to run database/migrations.sql.'
 
 export function registerRtmTestRunRoutes(app: Express, deps: Deps) {
   const { db } = deps

@@ -16,6 +16,10 @@ import { registerRtmDefectRoutes } from '../server/requirements/rtm-defects'
 import { registerRtmTestRunRoutes } from '../server/requirements/rtm-test-runs'
 import { memoryDb } from './support/rtm-memory-db'
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 type Row = Record<string, any>
 const TENANT = '11111111-1111-4111-8111-111111111111'
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -307,7 +311,7 @@ test('defects: before the v50 database update, the tab says what to run and resu
   await serve(seeded(['tenant_defects']), workspace(), async (ask: any) => {
     const r = await ask('GET', `${DEFECTS}?matrixId=m1`)
     assert.equal(r.status, 503)
-    assert.match(r.body.error, /schema-v50-rtm-defects\.sql/)
+    assert.match(r.body.error, /database\/migrations\.sql/)
     const run = (
       await ask('POST', '/api/requirements/test-runs', {
         matrixId: 'm1',
@@ -326,9 +330,9 @@ test('defects: before the v50 database update, the tab says what to run and resu
 test('wiring: defect routes registered, schema v50 folded into schema.sql', () => {
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
   assert.match(read('server/index.ts'), /registerRtmDefectRoutes\(app, \{ db,/)
-  const migration = read('database/migrations/schema-v50-rtm-defects.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 50)
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.tenant_defects/)
-  assert.match(migration, /50 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v50 section')
   const schema = read('database/schema.sql')
   assert.match(schema, /CREATE TABLE public\.tenant_defects \(/)
   assert.match(schema, /tenant_defects_code_key UNIQUE \(tenant_id, matrix_id, code\)/)

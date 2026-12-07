@@ -21,7 +21,7 @@ import { rtmRouteKit, type RtmRouteDeps, type RtmUser } from './rtm-routes'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const UNAVAILABLE = 'Defects are unavailable right now. Try again in a moment.'
 const MISSING_TABLE =
-  'Defects need database update schema v50. Ask whoever manages the database to run database/migrations/schema-v50-rtm-defects.sql.'
+  'Defects need database update schema v50. Ask whoever manages the database to run database/migrations.sql.'
 type Row = { id: string; matrix_id: string; code: string; data: RtmDefect }
 const record = (row: Row): RtmDefect => ({ ...row.data, id: row.id, code: row.code, matrixId: row.matrix_id })
 

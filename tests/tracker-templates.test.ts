@@ -378,6 +378,6 @@ test('GIT templates: rules checked against the columns, kept apart from the ordi
     })
     assert.equal(result.status, 503)
     assert.equal(result.body.needsUpgrade, true)
-    assert.match(result.body.error, /schema-v42-git-tracker\.sql/)
+    assert.match(result.body.error, /database\/migrations\.sql/)
   })
 })

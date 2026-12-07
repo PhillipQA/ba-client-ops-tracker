@@ -7,6 +7,10 @@ process.env.TENANT_INTEGRATION_MASTER_KEY = 'cd'.repeat(32)
 const key = 'sk-platform-ai-key-for-everyone-9876'
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 /** A small stand-in for the database: tables of rows, eq filters, maybeSingle, upsert by agent_id, delete. */
 function memoryDb(seed: Record<string, any[]>) {
   const tables = new Map(Object.entries(seed).map(([name, rows]) => [name, rows.map(row => ({ ...row }))]))
@@ -127,7 +131,7 @@ test('accounts no longer hold AI keys, and there is no connection test', () => {
   const panel = read('src/features/admin/PlatformAiAgents.tsx')
   assert.doesNotMatch(panel, /Test/)
   assert.match(read('src/features/admin/InternalAdmin.tsx'), /<PlatformAiAgents \/>/)
-  const migration = read('database/migrations/schema-v44-platform-ai.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 44)
   assert.match(migration, /create table if not exists public\.platform_ai_agents/)
   assert.ok(Number(/(\d+) as schema_version/.exec(read('database/schema.sql'))?.[1]) >= 44)
 })
