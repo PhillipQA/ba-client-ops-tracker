@@ -36,6 +36,7 @@ import {
   type SavedDraft,
   saveDraft,
 } from './emailDrafts'
+import { googlePermissionUrl } from '../../shared/googlePermission'
 
 /**
  * Send an email from the tracker, from the person's own Gmail account.
@@ -107,10 +108,7 @@ function writeSignature(user: UserAccount, value: string) {
 }
 
 async function allowSending() {
-  const response = await fetch('/api/communications/gmail/connect?send=1', { credentials: 'same-origin' })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok || !result.url) throw new Error(result.error || 'Could not start the Google permission step.')
-  window.location.assign(result.url)
+  window.location.assign(await googlePermissionUrl('send=1'))
 }
 
 export function EmailComposerHost({

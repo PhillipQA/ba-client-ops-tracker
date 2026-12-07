@@ -1,3 +1,5 @@
+import { requestJson, type HttpMethod } from '../../shared/http'
+
 export type CalendarConnection = {
   enabled: boolean
   connected: boolean
@@ -27,17 +29,13 @@ export async function calendarRequest<T = any>(
   data?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await fetch(url, {
-    method,
-    credentials: 'same-origin',
-    cache: 'no-store',
+  return requestJson<T>(url, {
+    method: method as HttpMethod,
+    body: data,
     signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: data === undefined ? undefined : JSON.stringify(data),
+    noStore: true,
+    fallback: 'Calendar request failed. Please retry.',
   })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'Calendar request failed. Please retry.')
-  return result as T
 }
 export function scheduleRange(mode: 'today' | 'week', today = new Date()) {
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())

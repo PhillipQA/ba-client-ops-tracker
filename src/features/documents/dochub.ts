@@ -1,3 +1,5 @@
+import { requestJson, type HttpMethod } from '../../shared/http'
+
 export type DocHubSigner = {
   name: string
   email?: string
@@ -120,17 +122,13 @@ export function docHubGuidance(doc: Pick<DocHubDocument, 'status' | 'setupNote'>
   // Existing records may retain a setup note from before a request was sent.
   return messages[status] || ''
 }
-export async function dochubRequest(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
-  const response = await fetch(url, {
+export function dochubRequest(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
+  return requestJson(url, {
+    method: method as HttpMethod,
+    body,
     signal,
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    fallback: 'DocHub request failed. Please retry.',
   })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || 'DocHub request failed. Please retry.')
-  return data
 }
 export function validateSigners(signers: DocHubSigner[]) {
   const active = signers.filter(s => s.name.trim() || s.email?.trim())

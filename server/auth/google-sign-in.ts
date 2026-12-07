@@ -9,6 +9,7 @@
  */
 import { createPublicKey, type KeyObject, verify } from 'node:crypto'
 import { seedsState } from '../../src/shared/seeds'
+import { exactLike } from '../core/like'
 
 const GOOGLE_KEYS_URL = 'https://www.googleapis.com/oauth2/v3/certs'
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com']
@@ -104,8 +105,8 @@ export function createGoogleVerifier(options: { request?: typeof fetch; now?: ()
   }
 }
 
-/** Escapes a value for an exact ILIKE match (\, % and _ are wildcards otherwise). */
-export const exactLike = (value: string) => value.replace(/[\\%_]/g, character => `\\${character}`)
+/** Kept here too: older callers and tests import exactLike from this module. */
+export { exactLike }
 
 export type GoogleCandidate = { user: any; organization: { id: string; name: string; slug: string } }
 export type GoogleChoice =

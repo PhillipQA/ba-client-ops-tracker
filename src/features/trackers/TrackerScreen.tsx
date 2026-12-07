@@ -107,6 +107,7 @@ import { cellSubtaskPatches, tickedCellPatches } from './cellSubtasks'
 import { waitForCloudSaves } from '../../app/cloudStore'
 import { useVisiblePolling } from '../../app/useVisiblePolling'
 import type { Client, Project, UserAccount, WorkItem } from '../../shared/types'
+import { googlePermissionUrl } from '../../shared/googlePermission'
 
 type Props = {
   trackerId: string
@@ -397,24 +398,16 @@ export default function TrackerScreen(props: Props) {
   const allowSheets = async () => {
     try {
       // An Excel file is downloaded to be read, which needs Google's permission to read Drive files too.
-      const response = await fetch(
-        `/api/communications/gmail/connect?sheets=1${tracker?.source?.excel ? '&excel=1' : ''}`,
-        { credentials: 'same-origin' },
-      )
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok || !result.url) throw new Error(result.error || 'Could not start the Google permission step.')
-      window.location.assign(result.url)
+      window.location.assign(await googlePermissionUrl(`sheets=1${tracker?.source?.excel ? '&excel=1' : ''}`))
     } catch (error) {
       say('error', error instanceof Error ? error.message : 'Could not start the Google permission step.')
     }
   }
   const allowSheetEdits = async (purpose: SheetEditsFor = 'done') => {
     try {
-      const response = await fetch('/api/communications/gmail/connect?sheets=write', { credentials: 'same-origin' })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok || !result.url) throw new Error(result.error || 'Could not start the Google permission step.')
+      const url = await googlePermissionUrl('sheets=write')
       rememberSheetEdits(trackerId, purpose)
-      window.location.assign(result.url)
+      window.location.assign(url)
     } catch (error) {
       say('error', error instanceof Error ? error.message : 'Could not start the Google permission step.')
     }

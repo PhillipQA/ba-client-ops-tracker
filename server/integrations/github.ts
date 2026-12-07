@@ -12,6 +12,7 @@ import {
   githubRepositoryName,
   githubRequest,
 } from './github-api'
+import { containsLike } from '../core/like'
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => any
 type Cursor = {
@@ -479,7 +480,7 @@ export function registerGithub(
         if (state !== 'all') query = query.eq('state', state)
         if (repo) query = query.eq('repository', repo)
         if (qa) query = query.eq('qa_status', qa)
-        if (q) query = query.ilike('title', `%${q.replace(/[\\%_]/g, '\\$&')}%`)
+        if (q) query = query.ilike('title', containsLike(q))
         if (label) query = query.contains('labels', [label])
         return query
       }

@@ -22,20 +22,17 @@ import {
   type TestCaseFields,
 } from './testCases'
 import { CASE_RESULTS, type ResultLine } from './testRuns'
+import { requestJson, type HttpMethod } from '../../shared/http'
 
 const API = '/api/requirements/test-cases'
 /** A JSON request to the app's server; the server's error message when it refuses. */
-export async function request(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
-  const response = await fetch(url, {
+export function request(url: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
+  return requestJson(url, {
+    method: method as HttpMethod,
+    body,
     signal,
-    method,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    fallback: 'Test cases are unavailable right now. Try again in a moment.',
   })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || 'Test cases are unavailable right now. Try again in a moment.')
-  return data
 }
 
 /** The open RTM's test cases, loaded from the server when the RTM opens, with save, delete and import. */

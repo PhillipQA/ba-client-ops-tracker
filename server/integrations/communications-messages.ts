@@ -15,6 +15,7 @@ import {
   UNREAD_SOURCES,
 } from './communications-common'
 import type { CommunicationsCore } from './communications-core'
+import { containsLike } from '../core/like'
 
 export function messageRoutes(app: Express, deps: CommunicationsDeps, comms: CommunicationsCore) {
   const { auth, guard, wrap, current, db, own, gmailGate, gmailAttachment, settings, account, gmailBackfillCooldowns } =
@@ -106,8 +107,8 @@ export function messageRoutes(app: Express, deps: CommunicationsDeps, comms: Com
               : query.neq('status', 'Archived')
           if (['Gmail', 'Discord', 'Manual'].includes(tab)) query = query.eq('source', tab)
           if (tab === 'Gmail' && label) query = query.contains('source_labels', [label])
-          // Subject search matches anywhere in the subject, ignoring case; % and _ are typed literally.
-          if (subject) query = query.ilike('subject', `%${subject.replace(/[\\%_]/g, '\\$&')}%`)
+          // Subject search matches anywhere in the subject, ignoring case.
+          if (subject) query = query.ilike('subject', containsLike(subject))
         }
         return query
       }

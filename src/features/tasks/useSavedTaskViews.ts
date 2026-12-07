@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { cleanSavedViews, type SavedTaskView } from './taskViews'
+import { http } from '../../shared/http'
 
 const localKey = (scope: string) => `ba-task-views:${scope}`
 
@@ -68,14 +69,11 @@ export function useSavedTaskViews(scope: string) {
         return true
       }
       try {
-        const response = await fetch('/api/me/task-views', {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ views: clean }),
-        })
-        const body = await response.json().catch(() => ({}))
-        if (!response.ok) throw new Error(body.error || 'Your views could not be saved.')
+        const body = await http.put(
+          '/api/me/task-views',
+          { views: clean },
+          { fallback: 'Your views could not be saved.' },
+        )
         setViews(cleanSavedViews(body.views))
         return true
       } catch (failure) {

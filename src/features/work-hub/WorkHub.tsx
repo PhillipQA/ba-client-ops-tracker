@@ -162,15 +162,14 @@ function AttachmentList({ message, drive }: { message: Message; drive?: DriveOpt
     setError('')
     setDriveNote('')
     try {
-      const response = await fetch(`/api/communications/${encodeURIComponent(message.id)}/attachments/${index}/drive`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taskId: chosen.id }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok && result.code !== 'ALREADY_SAVED')
-        throw new Error(result.error || 'Could not save this attachment to Google Drive.')
+      const result = await requestJson(
+        `/api/communications/${encodeURIComponent(message.id)}/attachments/${index}/drive`,
+        {
+          body: { taskId: chosen.id },
+          acceptCodes: ['ALREADY_SAVED'],
+          fallback: 'Could not save this attachment to Google Drive.',
+        },
+      )
       const where = chosen.kind === 'Subtask' ? `subtask “${chosen.title}”` : `task “${chosen.title}”`
       if (result.file?.url) setSaved(previous => ({ ...previous, [index]: { url: result.file.url, where } }))
       setPicking(null)
