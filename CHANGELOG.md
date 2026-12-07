@@ -11,6 +11,11 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Work Hub › Email: search by subject
+- **No database update.**
+- A **Search by subject** box on the Email tab finds emails whose subject contains what you type, ignoring upper and lower case (*invoice* finds *Re: INVOICE reminder*). It searches every page, not only the one on screen, and works with the Gmail label and Active/Archived filters. The list updates a moment after you stop typing and starts again from page 1; **×** or Esc clears it. Switching tabs clears the search.
+- `GET /api/communications` takes `q` (up to 200 characters) and matches it anywhere in the subject; `%` and `_` are searched as ordinary characters. [server/integrations/communications-messages.ts](server/integrations/communications-messages.ts), [src/features/work-hub/WorkHub.tsx](src/features/work-hub/WorkHub.tsx).
+
 ### DocHub: documents uploaded from the tracker can be sent with DocHub's Send Request again
 - **No database update.**
 - **The bug**: after an upload, the tracker also created an unsent signing draft in DocHub through its API. DocHub's own **Send Request** makes a new request from the document's recipients, and on a document that already has one it fails with *Validation failed* (HTTP 422), so nobody was invited. Documents uploaded straight to DocHub have no draft, which is why they sent fine.

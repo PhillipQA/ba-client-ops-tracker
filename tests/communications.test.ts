@@ -69,6 +69,26 @@ function fixture(options: { failLink?: boolean } = {}) {
       this.conditions.push(x => x[key] !== value)
       return this
     }
+    ilike(key: string, pattern: string) {
+      const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      let source = ''
+      for (let i = 0; i < pattern.length; i++) {
+        const char = pattern[i]
+        if (char === '\\') {
+          i += 1
+          source += literal(pattern[i] ?? '')
+        } else if (char === '%') {
+          source += '.*'
+        } else if (char === '_') {
+          source += '.'
+        } else {
+          source += literal(char)
+        }
+      }
+      const matcher = new RegExp(`^${source}$`, 'is')
+      this.conditions.push(x => matcher.test(String(x[key] ?? '')))
+      return this
+    }
     is(key: string, value: any) {
       this.conditions.push(x => x[key] === value || (value === null && x[key] === undefined))
       return this
@@ -676,6 +696,23 @@ test('pagination filters before counting, reaches older records and isolates thr
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Discord&archived=true')).body.total, 0)
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=Gmail&label=missing')).body.total, 0)
     assert.equal((await get('/api/communications?page=1&pageSize=5&tab=All', 'user-b')).body.total, 1)
+    const subjects: Record<string, string> = {
+      'message-0007': 'Invoice for March',
+      'message-0009': 'Re: INVOICE reminder',
+      'message-0011': '100% done',
+    }
+    for (const record of records) record.subject = subjects[record.id] ?? record.subject
+    const searchPath = '/api/communications?page=1&pageSize=5&tab=Gmail&q='
+    const search = (q: string, user = 'user-a') => get(searchPath + q, user)
+    const invoices = await search('%20invoice%20')
+    assert.equal(invoices.body.total, 2)
+    const ids = (result: any): string[] => result.body.items.map((x: any) => x.id)
+    assert.deepEqual(ids(invoices).sort(), ['message-0007', 'message-0009'])
+    assert.deepEqual(ids(await search('0%25')), ['message-0011'])
+    assert.equal((await search('nothing-matches')).body.total, 0)
+    assert.equal((await search('invoice', 'user-b')).body.total, 0)
+    const tooLong = 'x'.repeat(201)
+    assert.equal((await search(tooLong)).status, 400)
     for (const query of ['page=0', 'page=1.5', 'page=bad', 'pageSize=200', 'tab=Unknown'])
       assert.equal((await get(`/api/communications?${query}`)).status, 400)
     const thread = await get('/api/communications/message-0000/thread')

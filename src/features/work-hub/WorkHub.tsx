@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { splitQuoted } from '../email/quotedText'
-import { LayoutGrid, List, ChevronLeft, ChevronRight, Paperclip, CloudUpload } from 'lucide-react'
+import { LayoutGrid, List, ChevronLeft, ChevronRight, Paperclip, CloudUpload, Search, X } from 'lucide-react'
 import GitProviderHub from '../integrations/GitProviderHub'
 import {
   workHubSync,
@@ -350,6 +350,8 @@ export default function WorkHub({
   const [tab, setTab] = useState<string>(() => wantedWorkHubMessage()?.source || 'Gmail'),
     [archived, setArchived] = useState(false),
     [labelFilter, setLabelFilter] = useState(''),
+    [subjectSearch, setSubjectSearch] = useState(''),
+    [subjectQuery, setSubjectQuery] = useState(''),
     [selected, setSelected] = useState<Message | null>(null),
     [compose, setCompose] = useState(false),
     [config, setConfig] = useState(false)
@@ -508,6 +510,17 @@ export default function WorkHub({
     setSelected(null)
     setItems([])
   }, [viewKey])
+  // Wait for a short pause in typing before asking the server, then start again from page 1.
+  useEffect(() => {
+    const next = subjectSearch.trim()
+    if (next === subjectQuery) return
+    const timer = setTimeout(() => {
+      setSubjectQuery(next)
+      setPage(1)
+      setSelected(null)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [subjectSearch, subjectQuery])
   useEffect(() => {
     if (tab === 'GitHub' || tab === 'DocHub') {
       setItems([])
@@ -524,6 +537,7 @@ export default function WorkHub({
       tab,
       archived: String(archived),
       ...(tab === 'Gmail' && labelFilter ? { label: labelFilter } : {}),
+      ...(tab === 'Gmail' && subjectQuery ? { q: subjectQuery } : {}),
     })
     void workHubSync
       .read(source, `/api/communications?${query}`, controller.signal)
@@ -551,7 +565,7 @@ export default function WorkHub({
       active = false
       controller.abort()
     }
-  }, [viewKey, tab, archived, labelFilter, page, view.pageSize, refresh, sourceRevision])
+  }, [viewKey, tab, archived, labelFilter, subjectQuery, page, view.pageSize, refresh, sourceRevision])
   useEffect(() => {
     if (!selected) return
     const controller = new AbortController()
@@ -1104,6 +1118,8 @@ export default function WorkHub({
                 setTab(id)
                 setPage(1)
                 setArchived(false)
+                setSubjectSearch('')
+                setSubjectQuery('')
                 setSelected(null)
                 setCompose(false)
               }}
@@ -1204,6 +1220,32 @@ export default function WorkHub({
                   {tab === 'Manual' ? 'Manual logs' : tab === 'Gmail' ? 'Email messages' : 'Discord messages'}
                 </span>
               )}
+              {tab === 'Gmail' && (
+                <div className="communication-subject-search">
+                  <Search size={15} aria-hidden="true" />
+                  <input
+                    type="search"
+                    aria-label="Search emails by subject"
+                    placeholder="Search by subject…"
+                    maxLength={200}
+                    value={subjectSearch}
+                    onChange={e => setSubjectSearch(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Escape') setSubjectSearch('')
+                    }}
+                  />
+                  {subjectSearch && (
+                    <button
+                      type="button"
+                      className="communication-subject-clear"
+                      aria-label="Clear subject search"
+                      onClick={() => setSubjectSearch('')}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="communication-view-controls">
                 <label className="communication-page-size">
                   Show{' '}
@@ -1302,7 +1344,11 @@ export default function WorkHub({
                   ))}
                 </div>
               ) : (
-                <p className="communication-empty">No communications in this view.</p>
+                <p className="communication-empty">
+                  {tab === 'Gmail' && subjectQuery
+                    ? `No emails with “${subjectQuery}” in the subject.`
+                    : 'No communications in this view.'}
+                </p>
               )}
             </div>
             <div className="communication-pagination">
