@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs'
 import express from 'express'
 import { registerRtmTestCaseRoutes } from '../server/requirements/rtm-test-cases'
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 type Row = Record<string, any>
 const TENANT = '11111111-1111-4111-8111-111111111111'
 
@@ -261,17 +265,17 @@ test('test cases: before the v48 database update, the tab says what to run', asy
   await serve(memoryDb(true), workspace(), async ask => {
     const r = await ask('GET', LIST)
     assert.equal(r.status, 503)
-    assert.match(r.body.error, /schema-v48-rtm-test-cases\.sql/)
+    assert.match(r.body.error, /database\/migrations\.sql/)
   })
 })
 
 test('wiring: routes registered, schema v48 migration folded into schema.sql', () => {
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
   assert.match(read('server/index.ts'), /registerRtmTestCaseRoutes\(app, \{ db,/)
-  const migration = read('database/migrations/schema-v48-rtm-test-cases.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 48)
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.tenant_test_cases/)
   assert.match(migration, /UNIQUE \(tenant_id, matrix_id, code\)/)
-  assert.match(migration, /48 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v48 section')
   const schema = read('database/schema.sql')
   assert.match(schema, /CREATE TABLE public\.tenant_test_cases/)
   assert.match(schema, /tenant_test_cases_code_key UNIQUE \(tenant_id, matrix_id, code\)/)

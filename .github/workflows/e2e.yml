@@ -60,6 +60,12 @@ jobs:
       - run: npm ci
       - name: Create the database
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f database/schema.sql
+      # Every update in migrations.sql must run cleanly on a database that already has it (the live one runs the whole
+      # file each release), and both files must end on the same schema version.
+      - name: Database updates run again cleanly
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f database/migrations.sql
+          [ "$(grep -o '[0-9]* as schema_version' database/schema.sql | tail -1)" = "$(grep -o '[0-9]* as schema_version' database/migrations.sql | tail -1)" ]
       - run: npm run build
       - name: Install Chromium
         run: npx playwright install --with-deps chromium

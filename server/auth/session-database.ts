@@ -41,7 +41,7 @@ export function sessionDatabase<T extends { id?: unknown; organizationId?: unkno
       if (missingTable(error)) {
         if (!missingUntil)
           warn(
-            'Sessions are kept in memory only until database/migrations/schema-v47-sessions.sql is run: a restart signs everyone out.',
+            'Sessions are kept in memory only until database/migrations.sql (schema v47) is run: a restart signs everyone out.',
           )
         missingUntil = now() + MISSING_RETRY_MS
       }

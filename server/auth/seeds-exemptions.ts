@@ -6,7 +6,7 @@
 import type { SeedsExemption } from './google-sign-in'
 
 export const SEEDS_EXEMPT_NEEDS_SCHEMA =
-  'Seeds exceptions need database schema v43. Run database/migrations/schema-v43-seeds-exemptions.sql, then try again.'
+  'Seeds exceptions need database schema v43. Run database/migrations.sql, then try again.'
 
 /** The database is older than schema v43: app_users has no seeds_exempt column. */
 export const missingSeedsExemptColumn = (error: any) =>

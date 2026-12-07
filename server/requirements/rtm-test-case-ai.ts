@@ -94,7 +94,7 @@ export function registerRtmTestCaseAiRoutes(app: Express, deps: Deps) {
       if (r.error)
         throw new TestCaseError(
           r.error.code === '42P01'
-            ? 'Test cases need database update schema v48. Ask whoever manages the database to run database/migrations/schema-v48-rtm-test-cases.sql.'
+            ? 'Test cases need database update schema v48. Ask whoever manages the database to run database/migrations.sql.'
             : UNAVAILABLE,
           503,
         )

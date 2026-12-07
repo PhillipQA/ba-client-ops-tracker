@@ -2,7 +2,10 @@
 
 The app uses **PostgreSQL** (on Northflank in production), reached through `DATABASE_URL`.
 
+Two files:
+
 - [`schema.sql`](schema.sql) creates everything the app needs on an **empty** database, at the latest schema version (the number in its last line), plus the two starting sign-ins. It contains no data and no passwords.
+- [`migrations.sql`](migrations.sql) brings an **existing** database up to that same version. It holds every database update, oldest first.
 
 ## Set up a new database
 
@@ -34,15 +37,26 @@ drop function if exists public.request_organization_id();
 
 ## Updating an existing database
 
-Each release that changes the database adds a file in [migrations/](migrations/) and says so in [CHANGELOG.md](../CHANGELOG.md) ("Database update needed: schema vNN"). Run those files in order, each once, before deploying that release. They are safe to run again. In DBeaver, open the file connected to the live database and run it with **Execute SQL Script** (Alt+X). If DBeaver shows `25P02 current transaction is aborted`, run `rollback;` and then the script again.
+When a release changes the database, [CHANGELOG.md](../CHANGELOG.md) says "Database update needed: schema vNN". Before deploying that release, back up the database and run the whole of `migrations.sql`, as the database user the app connects with:
 
-## Changing the schema later
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations.sql
+```
 
-1. Add a migration file with the next version number, `database/migrations/schema-v<next>-<what-it-does>.sql` (see the newest file in [migrations/](migrations/)), written so it can run once on an existing database (for example `alter table … add column if not exists …`).
-2. Apply it to every existing database (the live one, and any test copies).
-3. Fold the same change into `schema.sql` and bump its version number, so a new install gets it too.
-4. Note it in [CHANGELOG.md](../CHANGELOG.md), saying what to run before deploying.
+There is no need to know which version the database is on: every update in the file is safe to run again, and an update that is already applied changes nothing. Each update runs in its own transaction, so if one fails, the ones before it are kept. Fix the cause and run the file again. It ends with `BA Client Ops Tracker database ready` and the latest version.
+
+In DBeaver, open the file connected to the database and run it with **Execute SQL Script** (Alt+X). If DBeaver shows `25P02 current transaction is aborted`, run `rollback;` and then the script again.
+
+`migrations.sql` starts at schema v36. A database older than that needs the older update files from the Git history first.
+
+## Changing the schema
+
+1. Add a section at the end of `migrations.sql`, before its last line: a `-- Schema v<next>: what it does` header, a short note on what changes, then the SQL in `begin; … commit;`. Write it so it can run again (`create table if not exists`, `add column if not exists`, `create or replace function`…).
+2. Make the same change in `schema.sql`, so a new install gets it too.
+3. Raise the version in the last line of both files.
+4. Note it in [CHANGELOG.md](../CHANGELOG.md): "Database update needed: schema v<next>", run `database/migrations.sql`.
+5. Run `migrations.sql` on every existing database (the live one and any test copies) before deploying.
 
 ## Backups
 
-Use Northflank's addon backups (or `pg_dump`) before applying a migration. Evidence files (task screenshots and attachments) are stored in the database, in `tracker_evidence_files`, so a database backup includes them.
+Use Northflank's addon backups (or `pg_dump`) before running `migrations.sql`. Task evidence, test evidence, email attachments and signed documents are kept in the shared Google Drive, not in the database, so back up Drive separately. The exception is older evidence files that haven't been moved to Drive yet: they are still in `tracker_evidence_files` (Settings › Integrations › Google Drive shows how many).

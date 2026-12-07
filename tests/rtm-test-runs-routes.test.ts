@@ -5,6 +5,10 @@ import express from 'express'
 import { registerRtmTestRunRoutes } from '../server/requirements/rtm-test-runs'
 import { memoryDb } from './support/rtm-memory-db'
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 type Row = Record<string, any>
 const TENANT = '11111111-1111-4111-8111-111111111111'
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -357,7 +361,7 @@ test('test runs: before the v49 database update, the tab says what to run and th
   await serve(seeded(['tenant_test_runs', 'tenant_releases', 'tenant_test_results']), workspace(), async ask => {
     const r = await ask('GET', LIST)
     assert.equal(r.status, 503)
-    assert.match(r.body.error, /schema-v49-rtm-test-runs\.sql/)
+    assert.match(r.body.error, /database\/migrations\.sql/)
     const verdicts = await ask('GET', '/api/requirements/test-verdicts')
     assert.equal(verdicts.status, 200)
     assert.deepEqual(verdicts.body.verdicts, {})
@@ -371,11 +375,11 @@ test('wiring: routes registered with Drive, schema v49 migration folded into sch
     read('server/index.ts'),
     /registerRtmTestRunRoutes\(app, \{[\s\S]*?drive: \(\) => communications\.driveFiler/,
   )
-  const migration = read('database/migrations/schema-v49-rtm-test-runs.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 49)
   for (const table of ['tenant_releases', 'tenant_test_runs', 'tenant_test_results'])
     assert.match(migration, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}`))
   assert.match(migration, /REFERENCES public\.tenant_test_cases\(tenant_id, id\) ON DELETE CASCADE/)
-  assert.match(migration, /49 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v49 section')
   const schema = read('database/schema.sql')
   for (const table of ['tenant_releases', 'tenant_test_runs', 'tenant_test_results']) {
     assert.match(schema, new RegExp(`CREATE TABLE public\\.${table} \\(`))

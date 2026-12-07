@@ -9,4 +9,4 @@
 If `hotfix` falls behind `main` (for example after a direct fix on `main`), merge `main` into `hotfix` through a pull request before branching.
 
 ## Database changes
-Schema changes go in a new `database/migrations/schema-vNN-*.sql` file and are folded into `database/schema.sql`. Remind the owner to run the migration on the live database before deploying.
+Schema changes go in a new `-- Schema vNN:` section at the end of `database/migrations.sql` (written so it can run again) and are folded into `database/schema.sql`; raise the version in the last line of both. Remind the owner to run `database/migrations.sql` on the live database before deploying.

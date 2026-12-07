@@ -8,6 +8,10 @@ import {
   seedsExemptionsById,
 } from '../server/auth/seeds-exemptions'
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 /** A stand-in for the database client: every query ends with the given result. */
@@ -56,17 +60,17 @@ test('Internal Admin reads every exception, or learns the database needs schema 
     ],
   )
   assert.equal(await seedsExemptionsById(fakeDb({ error: { code: '42703' } }).db), null)
-  assert.match(SEEDS_EXEMPT_NEEDS_SCHEMA, /schema-v43-seeds-exemptions\.sql/)
+  assert.match(SEEDS_EXEMPT_NEEDS_SCHEMA, /database\/migrations\.sql/)
 })
 
 test('schema v43 adds the column once and grants it to Administrators Seeds does not list', () => {
-  const migration = read('database/migrations/schema-v43-seeds-exemptions.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 43)
   assert.match(migration, /add column seeds_exempt boolean default false not null/)
   assert.match(migration, /column_name = 'seeds_exempt'/, 'safe to run again: the grant runs only with the column')
   assert.match(migration, /u\.role = 'Administrator'/)
   assert.match(migration, /data->'seeds'->>'connected' = 'true'/)
   assert.match(migration, /not exists \(\s*select 1 from jsonb_array_elements\(t\.data->'seeds'->'people'\)/)
-  assert.match(migration, /43 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v43 section')
   const schema = read('database/schema.sql')
   assert.match(schema, /seeds_exempt boolean DEFAULT false NOT NULL/)
   assert.ok(Number(/(\d+) as schema_version/.exec(schema)?.[1]) >= 43, 'schema.sql includes v43')

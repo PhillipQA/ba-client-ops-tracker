@@ -14,7 +14,7 @@ import { rtmRouteKit, type RtmRouteDeps, type RtmUser } from './rtm-routes'
  */
 const UNAVAILABLE = 'The QA dashboard is unavailable right now. Try again in a moment.'
 const MISSING_TABLE =
-  'The QA dashboard needs database update schema v49. Ask whoever manages the database to run database/migrations/schema-v49-rtm-test-runs.sql.'
+  'The QA dashboard needs database update schema v49. Ask whoever manages the database to run database/migrations.sql.'
 
 export function registerRtmQaDashboardRoutes(app: Express, deps: RtmRouteDeps) {
   const { db } = deps

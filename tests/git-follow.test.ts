@@ -22,6 +22,10 @@ import { trackerGitTickets } from '../server/trackers/tracker-git-tickets'
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 const columns: TrackerColumn[] = [
   { id: 'c_stage', name: 'Stage', type: 'text' },
   { id: 'c_title', name: 'Title', type: 'text' },
@@ -394,10 +398,10 @@ test('without schema v45 a refresh says so and changes nothing; pinning is quiet
 })
 
 test('wiring: schema v45, new rows fill, edits pin, refresh at sign-in, page load, Work Hub sync and Refresh', () => {
-  const migration = read('database/migrations/schema-v45-git-follow.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 45)
   for (const column of ['follows_ticket boolean default true not null', 'pinned_cells jsonb', 'refreshed_at'])
     assert.ok(migration.includes(column), column)
-  assert.match(migration, /45 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v45 section')
   const schema = read('database/schema.sql')
   assert.ok(schema.includes('follows_ticket boolean default true not null'), 'schema.sql includes v45')
   assert.ok(Number(/(\d+) as schema_version/.exec(schema)?.[1]) >= 45)
