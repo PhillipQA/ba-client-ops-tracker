@@ -11,31 +11,23 @@ import {
   BellRing,
   CalendarDays,
   CalendarRange,
-  ChevronDown,
   ClipboardCheck,
   Columns3,
   Palette,
-  Download,
-  Lock,
-  Maximize2,
-  Minimize2,
   Plus,
   RotateCcw,
   Search,
   Table2,
   Upload,
-  X,
   Zap,
 } from 'lucide-react'
 import {
   TRACKER_LIMITS,
   emptyCell,
-  filterOpsFor,
   isEmptyCell,
   randomId,
   COLUMN_TYPES,
   type Cell,
-  type ColumnAlign,
   type ColumnType,
   type OptionColor,
   type Tracker,
@@ -78,6 +70,11 @@ import TrackerTimeline from './TrackerTimeline'
 import TrackerColumnSubtasks from './TrackerColumnSubtasks'
 import TrackerGrid, { NUMBER_COLUMN_WIDTH, widthOf, type Entry, type GridFocus } from './TrackerGrid'
 import TrackerToolbar, { emptyWork, type Work } from './TrackerToolbar'
+import TrackerColumnMenu from './TrackerColumnMenu'
+import TrackerSavedViews from './TrackerSavedViews'
+import TrackerSourceBar from './TrackerSourceBar'
+import TrackerMoreMenu from './TrackerMoreMenu'
+import TrackerHeader from './TrackerHeader'
 import TrackerRowPanel from './TrackerRowPanel'
 import { TrackerBulkTasks, TrackerWorkPicker, type TaskDraft, type WorkTools } from './TrackerWork'
 import TrackerColumnDialog, { type ColumnDraft } from './TrackerColumnDialog'
@@ -89,7 +86,6 @@ import { rememberSheetEdits, takeReview, takeSheetEdits, takeTrackerRow, type Sh
 import { autoDoneColumn } from './trackerAutoDone'
 import TrackerReview, { type ReviewOutcome, type ReviewPreset } from './TrackerReview'
 import { SYNC_LIMITS, describeSync } from './trackerSync'
-import { niceTime } from './trackerUi'
 import { SaveAsTemplateDialog } from './TemplateManager'
 import { sheetHasGantt } from './sheetGantt'
 import { keepsStepTasks, planMissingSteps, planStepTasks, siteTaskPatch, siteTaskTitle, stepColumns } from './stepTasks'
@@ -185,8 +181,6 @@ export default function TrackerScreen(props: Props) {
   const [savingTemplate, setSavingTemplate] = useState(false)
   const [headerMenu, setHeaderMenu] = useState<TrackerColumn | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [saveViewOpen, setSaveViewOpen] = useState(false)
-  const [viewName, setViewName] = useState('')
   const headerAnchor = useRef<HTMLElement | null>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
   const workAnchor = useRef<HTMLElement | null>(null)
@@ -269,7 +263,6 @@ export default function TrackerScreen(props: Props) {
     shell.classList.add('trk-expanded')
     return () => shell.classList.remove('trk-expanded')
   }, [expanded])
-  const saveViewButton = useRef<HTMLButtonElement>(null)
   const queues = useRef(new Map<string, { tail: Promise<void>; pending: number }>())
   const focusNonce = useRef(0)
   const needsRefresh = useRef(false)
@@ -1794,15 +1787,12 @@ export default function TrackerScreen(props: Props) {
       return null
     }
   }
-  const createView = async () => {
-    const name = viewName.trim()
-    if (!name) return
+  const createView = async (name: string) => {
     const saved = await saveViews([...(tracker?.views || []), { id: '', name, ...stripWork(work) }])
-    if (!saved) return
-    setSaveViewOpen(false)
-    setViewName('')
+    if (!saved) return false
     const created = saved.views.find(view => view.name.toLowerCase() === name.toLowerCase())
     if (created) setActiveViewId(created.id)
+    return true
   }
   const updateView = async () => {
     if (!activeView || !tracker) return
@@ -1902,120 +1892,23 @@ export default function TrackerScreen(props: Props) {
         <span aria-hidden="true">/</span>
         <span>{tracker.name}</span>
       </nav>
-      <header className="trk-header">
-        <div className="trk-title">
-          <h2>{tracker.name}</h2>
-          {(trackerClientIds(tracker).length > 0 || tracker.projectId) && (
-            <span
-              className="trk-chip"
-              title={[
-                trackerClientIds(tracker).map(clientName).join(', '),
-                trackerProjectIds(tracker).map(projectName).filter(Boolean).join(', '),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              {[
-                trackerClientIds(tracker).length > 2
-                  ? `${clientName(trackerClientIds(tracker)[0])} +${trackerClientIds(tracker).length - 1} clients`
-                  : trackerClientIds(tracker).map(clientName).join(', '),
-                trackerProjectIds(tracker).length > 1
-                  ? `${projectName(tracker.projectId)} +${trackerProjectIds(tracker).length - 1} projects`
-                  : projectName(tracker.projectId),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          )}
-          {tracker.private && (
-            <span className="trk-chip">
-              <Lock size={12} aria-hidden="true" /> Only you
-            </span>
-          )}
-          {tracker.archived && <span className="trk-chip warn">Archived</span>}
-          {isGit && (
-            <span
-              className="trk-chip trk-git-badge"
-              title="A GIT Tracker: GitLab and GitHub tickets are added to it from Work Hub, from every client"
-            >
-              GIT Tracker
-            </span>
-          )}
-          {stepTasks && (
-            <span
-              className="trk-chip"
-              title="Each row with a name becomes a task, and each Checkbox column a subtask of it. Ticking a box completes its subtask."
-            >
-              Rows → tasks · checkboxes → subtasks
-            </span>
-          )}
-        </div>
-        <div className="trk-header-actions">
-          {canEdit && !tracker.source && !isGit && (
-            <button
-              type="button"
-              className="trk-button"
-              disabled={creatingSheet}
-              onClick={() => void createSheet()}
-              title="Make a new Google Sheet from this tracker, in your Google Drive, and keep the two in sync both ways"
-              aria-label="Create a Google Sheet from this tracker"
-            >
-              <Table2 size={14} aria-hidden="true" />
-              <span className="trk-label">{creatingSheet ? 'Making Sheet…' : 'Create Google Sheet'}</span>
-            </button>
-          )}
-          {canEdit && !isGit && (
-            <button
-              type="button"
-              className="trk-button"
-              onClick={() => setImporting(true)}
-              title="Import a sheet"
-              aria-label="Import a sheet"
-            >
-              <Upload size={14} aria-hidden="true" />
-              <span className="trk-label">Import</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="trk-button"
-            onClick={download}
-            title="Export CSV: the rows and columns you see now"
-            aria-label="Export CSV"
-          >
-            <Download size={14} aria-hidden="true" />
-            <span className="trk-label">Export CSV</span>
-          </button>
-          <button
-            type="button"
-            className="trk-button"
-            aria-pressed={expanded}
-            onClick={toggleExpanded}
-            title={
-              expanded
-                ? 'Exit full view: show the page header again'
-                : 'Full view: hide the page header to give the grid the whole screen'
-            }
-            aria-label={expanded ? 'Exit full view' : 'Full view'}
-          >
-            {expanded ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
-            <span className="trk-label">{expanded ? 'Exit full view' : 'Full view'}</span>
-          </button>
-          <button
-            type="button"
-            className="trk-button"
-            ref={moreButton}
-            aria-haspopup="menu"
-            aria-expanded={moreOpen}
-            aria-label="More"
-            title="More options"
-            onClick={() => setMoreOpen(open => !open)}
-          >
-            <span className="trk-label">More</span>
-            <ChevronDown size={14} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+      <TrackerHeader
+        tracker={tracker}
+        clientName={clientName}
+        projectName={projectName}
+        isGit={isGit}
+        stepTasks={stepTasks}
+        canEdit={canEdit}
+        creatingSheet={creatingSheet}
+        expanded={expanded}
+        moreButton={moreButton}
+        moreOpen={moreOpen}
+        onCreateSheet={createSheet}
+        onImport={() => setImporting(true)}
+        onDownload={download}
+        onToggleExpanded={toggleExpanded}
+        onToggleMore={() => setMoreOpen(open => !open)}
+      />
       {isGit && (
         <GitTicketsPanel
           trackerId={trackerId}
@@ -2032,135 +1925,25 @@ export default function TrackerScreen(props: Props) {
         />
       )}
       {moreOpen && (
-        <Popover
+        <TrackerMoreMenu
+          tracker={tracker}
           anchor={moreButton}
+          isGit={isGit}
+          canEdit={canEdit}
+          stepTasks={stepTasks}
           onClose={() => setMoreOpen(false)}
-          className="trk-menu"
-          label="Tracker options"
-          minWidth={240}
-        >
-          <div role="menu">
-            {tracker.canEdit && !tracker.archived && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  setDetails(true)
-                }}
-              >
-                {isGit ? 'Rename and users…' : 'Rename, client and project…'}
-              </button>
-            )}
-            {tracker.canEdit && !tracker.archived && !isGit && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  void patchTracker(
-                    { stepTasks: !stepTasks },
-                    stepTasks
-                      ? 'Rows no longer become tasks here. Tasks already made stay in Tasks.'
-                      : 'Each row with a name now becomes a task, with a subtask for each Checkbox column.',
-                  )
-                }}
-              >
-                {stepTasks ? 'Stop making tasks for rows' : 'Make each row a task, checkboxes subtasks'}
-              </button>
-            )}
-            {canEdit && !tracker.archived && !isGit && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  setSavingTemplate(true)
-                }}
-              >
-                Save as template…
-              </button>
-            )}
-            {tracker.canManage && !tracker.archived && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  void patchTracker(
-                    { private: !tracker.private },
-                    tracker.private
-                      ? 'Everyone in the account can now see this tracker.'
-                      : 'Only you can see this tracker now.',
-                  )
-                }}
-              >
-                {tracker.private ? 'Share with the account' : 'Make private (only me)'}
-              </button>
-            )}
-            {tracker.canManage && !tracker.archived && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  void archive()
-                }}
-              >
-                Archive tracker
-              </button>
-            )}
-            {tracker.canManage && tracker.archived && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  void patchTracker({ archived: false }, 'Tracker restored.')
-                }}
-              >
-                Restore tracker
-              </button>
-            )}
-            {tracker.canManage && tracker.archived && (
-              <button
-                type="button"
-                role="menuitem"
-                className="danger"
-                onClick={() => {
-                  setMoreOpen(false)
-                  void destroy()
-                }}
-              >
-                Delete permanently…
-              </button>
-            )}
-            {tracker.source && canEdit && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false)
-                  void stopSyncing()
-                }}
-              >
-                Stop syncing with the Sheet…
-              </button>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMoreOpen(false)
-                void refresh()
-                  .then(() => say('info', 'Up to date.'))
-                  .catch(error => say('error', error instanceof Error ? error.message : 'Could not refresh.'))
-              }}
-            >
-              Refresh now
-            </button>
-          </div>
-        </Popover>
+          onDetails={() => setDetails(true)}
+          onSaveTemplate={() => setSavingTemplate(true)}
+          onPatch={patchTracker}
+          onArchive={archive}
+          onDestroy={destroy}
+          onStopSyncing={stopSyncing}
+          onRefresh={() =>
+            void refresh()
+              .then(() => say('info', 'Up to date.'))
+              .catch(error => say('error', error instanceof Error ? error.message : 'Could not refresh.'))
+          }
+        />
       )}
 
       {tracker.archived && (
@@ -2181,85 +1964,23 @@ export default function TrackerScreen(props: Props) {
         <div className="trk-banner">Your role can view this tracker but not change it.</div>
       )}
       {tracker.source && (
-        <div className={`trk-source-bar${tracker.source.lastStatus === 'error' ? ' error' : ''}`} role="status">
-          <span className="trk-source-name">
-            Synced from{' '}
-            <a
-              href={`https://docs.google.com/spreadsheets/d/${tracker.source.spreadsheetId}/edit`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {tracker.source.spreadsheetName || 'Google Sheet'} › {tracker.source.tab}
-            </a>
-          </span>
-          <span className="trk-muted">
-            {tracker.source.excel
-              ? 'Excel file → tracker (read only)'
-              : tracker.source.mode === 'two_way'
-                ? 'Sheet ⇄ tracker (two-way)'
-                : 'Sheet → tracker'}{' '}
-            · connected by {tracker.source.connectedByName || 'someone'}
-            {tracker.source.lastSyncedAt ? ` · synced ${niceTime(tracker.source.lastSyncedAt)}` : ' · not synced yet'}
-            {tracker.source.lastReport && tracker.source.lastStatus === 'ok'
-              ? ` · ${describeSync(tracker.source.lastReport)}`
-              : ''}
-          </span>
-          {tracker.source.lastStatus === 'error' && (
-            <span className="trk-source-error">{tracker.source.lastError}</span>
-          )}
-          {tracker.source.lastReport?.newHeaders?.length ? (
-            <span className="trk-muted" title={tracker.source.lastReport.newHeaders.join(', ')}>
-              {plural(tracker.source.lastReport.newHeaders.length, 'Sheet column')} not followed
-            </span>
-          ) : null}
-          <span className="trk-spacer" />
-          {canEdit &&
+        <TrackerSourceBar
+          source={tracker.source}
+          canEdit={canEdit}
+          canGantt={
+            canEdit &&
             !tracker.source.excel &&
             sheetHasGantt(tracker.template) &&
-            columns.some(column => column.type === 'date' && column.synced) && (
-              <button
-                type="button"
-                className="trk-button"
-                disabled={ganttBusy}
-                onClick={() => void addGantt()}
-                title="Add a Gantt chart tab to the Google Sheet, drawn from the synced tab (an existing one is drawn again)"
-              >
-                <CalendarRange size={14} aria-hidden="true" /> {ganttBusy ? 'Adding chart…' : 'Gantt chart in Sheet'}
-              </button>
-            )}
-          {canEdit && tracker.source.lastStatus === 'error' && (
-            <button
-              type="button"
-              className="trk-button"
-              disabled={syncing}
-              onClick={() => void reconnect()}
-              title="Use your own Google account to read the Sheet"
-            >
-              Reconnect with my Google
-            </button>
-          )}
-          {canEdit && !tracker.source.excel && (
-            <button
-              type="button"
-              className="trk-button"
-              disabled={modeBusy || syncing}
-              aria-pressed={tracker.source.mode === 'two_way'}
-              onClick={() => void switchMode(tracker.source?.mode === 'two_way' ? 'one_way' : 'two_way')}
-              title={
-                tracker.source.mode === 'two_way'
-                  ? 'Stop writing tracker edits to the Google Sheet'
-                  : 'Write edits to the green columns, and new rows, to the Google Sheet'
-              }
-            >
-              {modeBusy ? 'Working…' : tracker.source.mode === 'two_way' ? 'Two-way: on' : 'Turn on two-way'}
-            </button>
-          )}
-          {canEdit && (
-            <button type="button" className="trk-button" disabled={syncing} onClick={() => void syncNow(true)}>
-              {syncing ? 'Syncing…' : 'Sync now'}
-            </button>
-          )}
-        </div>
+            columns.some(column => column.type === 'date' && column.synced)
+          }
+          ganttBusy={ganttBusy}
+          modeBusy={modeBusy}
+          syncing={syncing}
+          onAddGantt={addGantt}
+          onReconnect={reconnect}
+          onSwitchMode={switchMode}
+          onSyncNow={() => syncNow(true)}
+        />
       )}
       {canEdit && newColumns.length > 0 && (
         <div className="trk-banner trk-review-banner" role="status">
@@ -2411,96 +2132,18 @@ export default function TrackerScreen(props: Props) {
         </Notice>
       )}
 
-      <div className="trk-views" role="group" aria-label="Saved views">
-        <button
-          type="button"
-          className={`trk-view${activeViewId === '' ? ' on' : ''}`}
-          aria-pressed={activeViewId === ''}
-          onClick={() => applyView(undefined)}
-        >
-          All rows{activeViewId === '' ? ` · ${visible.length.toLocaleString('en')}` : ''}
-        </button>
-        {tracker.views.map(view => (
-          <span key={view.id} className={`trk-view-wrap${activeViewId === view.id ? ' on' : ''}`}>
-            <button
-              type="button"
-              className={`trk-view${activeViewId === view.id ? ' on' : ''}`}
-              aria-pressed={activeViewId === view.id}
-              onClick={() => applyView(view)}
-            >
-              {view.name}
-              {activeViewId === view.id ? ` · ${visible.length.toLocaleString('en')}` : ''}
-            </button>
-            {tracker.canEdit && !tracker.archived && activeViewId === view.id && (
-              <button
-                type="button"
-                className="trk-icon-button small"
-                aria-label={`Delete the view ${view.name}`}
-                onClick={() => void deleteView(view)}
-              >
-                <X size={13} />
-              </button>
-            )}
-          </span>
-        ))}
-        {tracker.canEdit && !tracker.archived && dirty && activeView && (
-          <button type="button" className="trk-view dashed" onClick={() => void updateView()}>
-            Save changes to “{activeView.name}”
-          </button>
-        )}
-        {tracker.canEdit && !tracker.archived && dirty && (
-          <button
-            type="button"
-            className="trk-view dashed"
-            ref={saveViewButton}
-            aria-haspopup="dialog"
-            onClick={() => setSaveViewOpen(open => !open)}
-          >
-            Save as view
-          </button>
-        )}
-        {dirty && (
-          <button type="button" className="trk-view plain" onClick={() => applyView(activeView)}>
-            Reset
-          </button>
-        )}
-      </div>
-      {saveViewOpen && (
-        <Popover
-          anchor={saveViewButton}
-          onClose={() => setSaveViewOpen(false)}
-          className="trk-panel-pop"
-          label="Save as a view"
-          minWidth={300}
-        >
-          <form
-            className="trk-pop-body"
-            onSubmit={event => {
-              event.preventDefault()
-              void createView()
-            }}
-          >
-            <label className="trk-field-block">
-              View name
-              <input
-                autoFocus
-                value={viewName}
-                maxLength={TRACKER_LIMITS.viewName}
-                onChange={event => setViewName(event.target.value)}
-                placeholder="For example, Delayed sites"
-              />
-            </label>
-            <p className="trk-muted-text">
-              Saves the current filters, sort, grouping and visible columns for everyone who can open this tracker.
-            </p>
-            <div className="trk-pop-actions">
-              <button type="submit" className="trk-button primary" disabled={!viewName.trim()}>
-                Save view
-              </button>
-            </div>
-          </form>
-        </Popover>
-      )}
+      <TrackerSavedViews
+        views={tracker.views}
+        activeViewId={activeViewId}
+        activeView={activeView}
+        visibleCount={visible.length}
+        canEdit={tracker.canEdit && !tracker.archived}
+        dirty={dirty}
+        onApply={applyView}
+        onUpdate={updateView}
+        onDelete={deleteView}
+        onCreate={createView}
+      />
 
       <div className="trk-toolbar">
         <label className="trk-search">
@@ -3097,205 +2740,21 @@ export default function TrackerScreen(props: Props) {
       </footer>
 
       {menuColumn && (
-        <Popover
+        <TrackerColumnMenu
+          column={menuColumn}
+          index={menuIndex}
+          columns={columns}
           anchor={headerAnchor}
+          work={work}
+          setWork={setWork}
+          canEdit={canEdit}
+          canHide={shownColumns.length > 1}
           onClose={() => setHeaderMenu(null)}
-          className="trk-menu"
-          label={`${menuColumn.name} options`}
-          minWidth={230}
-        >
-          <div role="menu">
-            {menuColumn.type !== 'secret' && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setWork({ ...work, sort: { columnId: menuColumn.id, dir: 'asc' } })
-                  setHeaderMenu(null)
-                }}
-              >
-                Sort ascending
-              </button>
-            )}
-            {menuColumn.type !== 'secret' && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setWork({ ...work, sort: { columnId: menuColumn.id, dir: 'desc' } })
-                  setHeaderMenu(null)
-                }}
-              >
-                Sort descending
-              </button>
-            )}
-            {work.sort?.columnId === menuColumn.id && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setWork({ ...work, sort: null })
-                  setHeaderMenu(null)
-                }}
-              >
-                Clear sort
-              </button>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                if (work.filters.length < TRACKER_LIMITS.filtersPerView)
-                  setWork({
-                    ...work,
-                    filters: [
-                      ...work.filters,
-                      { columnId: menuColumn.id, op: filterOpsFor(menuColumn.type)[0], value: '' },
-                    ],
-                  })
-                setHeaderMenu(null)
-                setPanel('filter')
-              }}
-            >
-              Filter by this column
-            </button>
-            {menuColumn.type !== 'secret' && menuColumn.type !== 'longtext' && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setWork({ ...work, groupBy: menuColumn.id })
-                  setHeaderMenu(null)
-                }}
-              >
-                Group by this column
-              </button>
-            )}
-            {shownColumns.length > 1 && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setWork({ ...work, hidden: [...work.hidden, menuColumn.id] })
-                  setHeaderMenu(null)
-                }}
-              >
-                Hide in this view
-              </button>
-            )}
-            {canEdit && <hr />}
-            {canEdit && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setHeaderMenu(null)
-                  void styleColumn(menuColumn, { frozen: !isFrozenColumn(menuColumn, columns) })
-                }}
-              >
-                {isFrozenColumn(menuColumn, columns) ? 'Unfreeze column' : 'Freeze column'}
-              </button>
-            )}
-            {canEdit && (
-              <div className="trk-menu-label" id="trk-align-label">
-                Align text
-              </div>
-            )}
-            {canEdit && (
-              <div className="trk-seg" role="group" aria-labelledby="trk-align-label">
-                {(['left', 'center', 'right'] as ColumnAlign[]).map(side => (
-                  <button
-                    key={side}
-                    type="button"
-                    aria-pressed={
-                      (menuColumn.align ||
-                        (menuColumn.type === 'number'
-                          ? 'right'
-                          : menuColumn.type === 'checkbox'
-                            ? 'center'
-                            : 'left')) === side
-                    }
-                    onClick={() => {
-                      setHeaderMenu(null)
-                      void styleColumn(menuColumn, { align: side })
-                    }}
-                  >
-                    {side[0].toUpperCase() + side.slice(1)}
-                  </button>
-                ))}
-              </div>
-            )}
-            {canEdit && (
-              <div className="trk-menu-label" id="trk-width-label">
-                Width <small>(or drag the header edge)</small>
-              </div>
-            )}
-            {canEdit && (
-              <div className="trk-seg" role="group" aria-labelledby="trk-width-label">
-                {(
-                  [
-                    ['Narrow', 120],
-                    ['Standard', 0],
-                    ['Wide', 360],
-                    ['Extra wide', 560],
-                  ] as const
-                ).map(([label, width]) => {
-                  const now = menuColumn.width || 0
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      aria-pressed={width === 0 ? now === 0 : now === width}
-                      onClick={() => {
-                        setHeaderMenu(null)
-                        void styleColumn(menuColumn, { width: width || undefined })
-                      }}
-                    >
-                      {label}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-            {canEdit && <hr />}
-            {canEdit && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setHeaderMenu(null)
-                  setColumnDialog({ mode: 'edit', id: menuColumn.id })
-                }}
-              >
-                Edit column…
-              </button>
-            )}
-            {canEdit && menuIndex > 0 && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setHeaderMenu(null)
-                  void moveColumn(menuColumn, -1)
-                }}
-              >
-                Move left
-              </button>
-            )}
-            {canEdit && menuIndex < columns.length - 1 && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setHeaderMenu(null)
-                  void moveColumn(menuColumn, 1)
-                }}
-              >
-                Move right
-              </button>
-            )}
-          </div>
-        </Popover>
+          onFilter={() => setPanel('filter')}
+          onStyle={styleColumn}
+          onEdit={() => setColumnDialog({ mode: 'edit', id: menuColumn.id })}
+          onMove={moveColumn}
+        />
       )}
 
       {projectMenu &&
