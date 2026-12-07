@@ -22,7 +22,7 @@ export const MAPPING_LIMIT = 500
 const TABLE = 'tenant_git_repository_mappings'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export const MAPPING_UPGRADE =
-  'Repository mapping needs the database update database/migrations/schema-v42-git-tracker.sql. Ask your administrator to run it.'
+  'Repository mapping needs the database update database/migrations.sql (schema v42). Ask your administrator to run it.'
 
 type User = { id: string; name: string; role: string; organizationId: string; accountType?: string }
 type Deps = {

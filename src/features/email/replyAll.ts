@@ -3,6 +3,7 @@
 // email.
 import { composeEmail, type ComposePrefill } from './composeEvent'
 import { extractAddress, quoteReply, replySubject } from './emailCompose'
+import { http } from '../../shared/http'
 
 export type ReplyableEmail = {
   id: string
@@ -23,11 +24,9 @@ export async function replyAllPrefill(received: ReplyableEmail, taskIds: string[
     cc = '',
     notice = ''
   try {
-    const response = await fetch(`/api/communications/${encodeURIComponent(received.id)}/reply-recipients`, {
-      credentials: 'same-origin',
+    const result = await http.get(`/api/communications/${encodeURIComponent(received.id)}/reply-recipients`, {
+      bare: true,
     })
-    const result = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(String(result.error || ''))
     if (Array.isArray(result.to) && result.to.length) {
       to = result.to.join(', ')
       cc = Array.isArray(result.cc) ? result.cc.join(', ') : ''
@@ -49,12 +48,8 @@ export async function replyAllPrefill(received: ReplyableEmail, taskIds: string[
 }
 
 const sentByMe = (email: ReplyableEmail) => Boolean(email.source_labels?.includes('SENT'))
-const json = async <T>(url: string): Promise<T> => {
-  const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(String(body.error || 'Request failed.'))
-  return body as T
-}
+const json = <T>(url: string): Promise<T> =>
+  http.get<T>(url, { bare: true, noStore: true, fallback: 'Request failed.' })
 
 /**
  * The email to reply to for some work: the newest Gmail email linked to it (or to its parent task or subtasks),

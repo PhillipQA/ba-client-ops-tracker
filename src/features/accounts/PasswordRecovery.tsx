@@ -1,15 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { LockKeyhole, Mail } from 'lucide-react'
+import { http } from '../../shared/http'
 
 async function recoveryRequest(path: string, body: object) {
-  const response = await fetch(path, {
-    method: 'POST',
+  const result = await http.post(path, body, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    fallback: 'Unable to complete your request. Please try again.',
   })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'Unable to complete your request. Please try again.')
   return String(result.message || '')
 }
 

@@ -81,7 +81,7 @@ test('a database without the memory table says what to run', async () => {
   await withRoutes(createMemoryStore(failing), async ask => {
     const answer = await ask('GET', '/api/assistant/memory', 'ana')
     assert.equal(answer.status, 503)
-    assert.match(answer.body.error, /schema-v38-assistant-memory/)
+    assert.match(answer.body.error, /database\/migrations\.sql/)
   })
 })
 

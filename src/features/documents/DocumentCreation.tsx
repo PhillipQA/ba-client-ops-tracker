@@ -31,6 +31,7 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react'
+import { http } from '../../shared/http'
 
 type DocumentFlow = 'drf' | 'brd' | 'fsd' | 'testcase' | 'signoff'
 
@@ -340,9 +341,10 @@ export default function DocumentCreation({
   }, [seedsContract, contractProject?.id])
   const contractNote = contractHint({ value: contractNumber, project: contractProject, fromEmail: emailContract })
   const loadDrfErrors = async () => {
-    const response = await fetch('/api/documents/drf/errors', { credentials: 'same-origin' })
-    const payload = (await response.json().catch(() => ({}))) as { items?: typeof recentDrfErrors; error?: string }
-    if (!response.ok) throw new Error(payload.error || 'Could not load DRF errors.')
+    const payload = await http.get<{ items?: typeof recentDrfErrors }>('/api/documents/drf/errors', {
+      bare: true,
+      fallback: 'Could not load DRF errors.',
+    })
     setRecentDrfErrors(payload.items || [])
     setDrfLogError('')
   }

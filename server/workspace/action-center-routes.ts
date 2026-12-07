@@ -25,7 +25,7 @@ export class PreferenceError extends Error {
   }
 }
 const UNAVAILABLE =
-  'Your layout is kept in this browser only. An existing database needs database/migrations/schema-v40-user-preferences.sql.'
+  'Your layout is kept in this browser only. An existing database needs database/migrations.sql (schema v40).'
 
 export function createPreferenceStore(db: any): PreferenceStore {
   const table = () => {

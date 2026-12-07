@@ -176,7 +176,7 @@ export function PlatformAiAgents() {
       </div>
       {data && !data.schemaReady && (
         <p role="alert" className="settings-message">
-          AI keys need database schema v44: run database/migrations/schema-v44-platform-ai.sql.
+          AI keys need database schema v44: run database/migrations.sql.
         </p>
       )}
       {data && !data.encryptionReady && (

@@ -10,8 +10,8 @@
 -- INTERNAL_ADMIN_BOOTSTRAP_PASSWORD or BXI_CORE_BOOTSTRAP_PASSWORD from the server's settings (12+ characters), and
 -- must then be changed.
 --
--- Changing the schema later: add database/migrations/schema-v43-<what>.sql (and so on), apply it to every database,
--- and fold it into this file so a new install gets it too. See database/README.md.
+-- Changing the schema later: add the change to database/migrations.sql (for existing databases) and make the same
+-- change here, so a new install gets it too. See database/README.md.
 
 begin;
 set local check_function_bodies = false;

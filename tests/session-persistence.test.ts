@@ -4,6 +4,10 @@ import fs from 'node:fs'
 import { SessionStore, sessionKey, type SessionPersistence, type StoredSession } from '../server/auth/session-store'
 import { sessionDatabase } from '../server/auth/session-database'
 
+/** One update of database/migrations.sql: from its "-- Schema vNN:" header to the next one. */
+const migrationSection = (sql: string, version: number) =>
+  sql.split('\n-- Schema v').find(part => part.startsWith(`${version}:`)) || ''
+
 const MINUTE = 60_000
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 type User = { id: string; role: string }
@@ -335,9 +339,9 @@ test('wiring: sessions are loaded before every route, restored at start, and kep
   assert.match(index, /sessions\.flush\(\)/)
   const auth = read('server/core/auth.ts')
   assert.match(auth, /persistence: db\?\.pool \? sessionDatabase<SessionUser>\(db\.pool\) : undefined/)
-  const migration = read('database/migrations/schema-v47-sessions.sql')
+  const migration = migrationSection(read('database/migrations.sql'), 47)
   assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.app_sessions/)
-  assert.match(migration, /47 as schema_version/)
+  assert.ok(migration, 'database/migrations.sql has a schema v47 section')
   const schema = read('database/schema.sql')
   assert.match(schema, /CREATE TABLE public\.app_sessions/)
   assert.match(schema, /token_hash ~ '\^\[a-f0-9\]\{64\}\$'/)

@@ -59,8 +59,7 @@ const ENTRIES = 'tenant_git_tracker_tickets'
 const WORK = 'tenant_git_ticket_tasks'
 const issueTable = (provider: GitProvider) => (provider === 'gitlab' ? 'user_gitlab_issues' : 'user_github_issues')
 const missingSchema = (error: any) => error?.code === '42P01' || error?.code === '42703'
-const FOLLOW_UPGRADE =
-  'Following GitLab needs database schema v45. Run database/migrations/schema-v45-git-follow.sql, then try again.'
+const FOLLOW_UPGRADE = 'Following GitLab needs database schema v45. Run database/migrations.sql, then try again.'
 /** The most ticket entries one refresh compares, and Work Hub tickets read per query. */
 const REFRESH_MAX = 500
 const READ_CHUNK = 200

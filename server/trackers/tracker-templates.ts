@@ -19,7 +19,7 @@ const TABLE = 'tenant_tracker_templates'
 /** Built-in templates the account can change. Blank stays as it is. */
 export const CHANGEABLE_KEYS = TRACKER_TEMPLATES.map(template => template.id).filter(id => id !== 'blank')
 export const GIT_UPGRADE =
-  'GIT templates and GIT Trackers need the database update database/migrations/schema-v42-git-tracker.sql. Ask your administrator to run it.'
+  'GIT templates and GIT Trackers need the database update database/migrations.sql (schema v42). Ask your administrator to run it.'
 
 /** A GIT template's rules, checked against its columns: refused, with every mistake in plain words, if any. */
 export function checkedGeneration(raw: unknown, columns: TrackerColumn[]) {

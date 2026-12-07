@@ -31,7 +31,7 @@ export class TimerError extends Error {
     super(message)
   }
 }
-const UNAVAILABLE = 'Timers are unavailable. An existing database needs database/migrations/schema-v39-task-timers.sql.'
+const UNAVAILABLE = 'Timers are unavailable. An existing database needs database/migrations.sql (schema v39).'
 
 export function createTimerStore(db: any): TimerStore {
   const table = () => {

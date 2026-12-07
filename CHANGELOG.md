@@ -4,12 +4,18 @@
 
 From v2.0, each pull request merged into main is a build: v2.0 · B01, B02… The *Build number* workflow raises it after each merge ([src/shared/version.ts](src/shared/version.ts)). A new version (v2.1, v3.0) is set by hand in that file.
 
-Changes are listed newest first. For installation, deployment and updates, use the [README](README.md). Older entries mention migration files, release notes, an upgrade guide and patch ZIPs that were removed in the Northflank cleanup below; they are still in the Git history.
+Changes are listed newest first. For installation, deployment and updates, use the [README](README.md). Older entries mention migration files, release notes, an upgrade guide and patch ZIPs that were removed in the Northflank cleanup below; they are still in the Git history. Entries that name a `database/migrations/schema-vNN-….sql` file now mean that version's section of [database/migrations.sql](database/migrations.sql).
 
 ## v2.0 — Seeds: source of truth, Before Seeds, time to Seeds
 Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
+
+### Database updates are one file; README refreshed
+- **No database update.** The fifteen update files in `database/migrations/` (schema v36 to v50) are now one file, [database/migrations.sql](database/migrations.sql), oldest first, each update in its own transaction. Run the whole file on an existing database before any release that says "Database update needed"; updates already applied change nothing, so there's no need to know which version the database is on. `database/schema.sql` still builds a new database.
+- A new database change is a `-- Schema vNN:` section at the end of `migrations.sql`, plus the same change in `schema.sql` ([database/README.md](database/README.md#changing-the-schema)). Messages that ask for a database update now name `database/migrations.sql`.
+- CI runs `migrations.sql` after `schema.sql` in the end-to-end job, so every update is checked to run again cleanly, and both files must end on the same version.
+- [README](README.md) refreshed: what the app does now (QA workbench, Jarvis, timers), the `hotfix` → `main` release flow, the database update step, and why the service stays at one instance (the Discord bot, Seeds syncs, tracker reminders and rate limits run inside each server; sign-ins already survive restarts).
 
 ### Work Hub › Email: search by subject
 - **No database update.**

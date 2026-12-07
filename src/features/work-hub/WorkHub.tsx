@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { splitQuoted } from '../email/quotedText'
-import { LayoutGrid, List, ChevronLeft, ChevronRight, Paperclip, CloudUpload, Search, X } from 'lucide-react'
+import { LayoutGrid, List } from 'lucide-react'
 import GitProviderHub from '../integrations/GitProviderHub'
 import {
   workHubSync,
@@ -21,300 +20,36 @@ import { replyAllPrefill } from '../email/replyAll'
 import ClientSelect, { SearchSelect, type SearchChoice } from '../../shared/ui/SearchSelect'
 import { clientOfProject, projectChoices } from '../tasks/projectChoices'
 import { EmailTemplatesManager } from '../email/EmailTemplates'
-import { requestJson, type HttpMethod } from '../../shared/http'
-import { badgeText, unreadStore, useUnreadCounts, type UnreadSource } from './unreadCount'
+import { badgeText, unreadStore, useUnreadCounts } from './unreadCount'
+import { MessageCard, Pagination, SubjectSearch } from './MessageListParts'
+import MessageThread from './MessageThread'
+import IntegrationSettingsPanel from './IntegrationSettingsPanel'
+import { googlePermissionUrl } from '../../shared/googlePermission'
+import {
+  CommunicationRequestError,
+  isUnread,
+  readView,
+  request,
+  unreadKey,
+  type CreateTaskResult,
+  type DriveOptions,
+  type DriveStatus,
+  type Label,
+  type LabelList,
+  type LinkTaskResult,
+  type Message,
+  type MessagePage,
+  type PermissionPage,
+  type SendStatus,
+  type Settings,
+  type ViewPreferences,
+} from './workHubTypes'
 import { forgetWorkHubMessage, wantedWorkHubMessage } from './workHubNav'
 
 // Loaded when the DocHub tab is first opened: it brings the DocHub document views with it.
 const WorkHubDocHub = lazy(() => import('./WorkHubDocHub'))
 /** Pages whose people can see DocHub documents (the server allows the same ones). */
 const DOCHUB_MODULES = ['documents', 'items', 'action', 'clients', 'projects']
-
-type Message = {
-  id: string
-  source: 'Gmail' | 'Discord' | 'Manual'
-  subject: string
-  body: string
-  sender: string
-  source_label?: string
-  source_labels?: string[]
-  thread_id?: string
-  attachments?: Attachment[]
-  status: string
-  received_at: string
-  linked_task_id?: string
-  linked_task_ids?: string[]
-  /** When it was read. null: unread. Missing before schema v32 (then nothing is shown as unread). */
-  read_at?: string | null
-}
-/** Received email and Discord messages can be unread; manual logs never are. */
-const isUnread = (item: Message) => item.source !== 'Manual' && item.read_at === null
-const unreadKey = (item: Message) => (item.source === 'Gmail' ? 'gmail' : 'discord') as UnreadSource
-// Older Gmail rows stored only file names; newer rows also carry part id, type and size.
-type Attachment = string | { name: string; partId?: string; mimeType?: string; size?: number }
-type Settings = {
-  discordUserId: string
-  captureMentions: boolean
-  gmailEmail: string
-  gmailLabels: string[]
-  gmailLabelCatalog: Label[]
-  gmailConnected: boolean
-  gmailReconnectRequired: boolean
-  gmailAvailable: boolean
-  gmailPlatformEnabled: boolean
-  callbackUrl: string
-}
-type Label = { id: string; name: string }
-type ViewPreferences = { layout: 'cards' | 'rows'; pageSize: 5 | 10 | 15 }
-function readView(key: string): ViewPreferences {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) || '{}')
-    return {
-      layout: value.layout === 'rows' ? 'rows' : 'cards',
-      pageSize: value.pageSizeVersion === 2 && [5, 10, 15].includes(value.pageSize) ? value.pageSize : 5,
-    }
-  } catch {
-    return { layout: 'cards', pageSize: 5 }
-  }
-}
-function fileSize(bytes?: number) {
-  if (!bytes || bytes < 0) return ''
-  return bytes < 1024
-    ? `${bytes} B`
-    : bytes < 1048576
-      ? `${Math.round(bytes / 1024)} KB`
-      : `${(bytes / 1048576).toFixed(1)} MB`
-}
-type DriveTarget = {
-  id: string
-  title: string
-  kind: 'Task' | 'Subtask'
-  parentTaskId?: string
-  clientName: string
-  projectName: string
-}
-type DriveOptions = { available: boolean; onSaved: () => Promise<void> }
-/** Gmail attachments are fetched from Gmail when clicked; the app never stores the file. */
-function AttachmentList({ message, drive }: { message: Message; drive?: DriveOptions }) {
-  const [pending, setPending] = useState<number | null>(null),
-    [error, setError] = useState('')
-  const [picking, setPicking] = useState<number | null>(null),
-    [targets, setTargets] = useState<DriveTarget[] | null>(null),
-    [target, setTarget] = useState('')
-  const [saved, setSaved] = useState<Record<number, { url: string; where: string }>>({}),
-    [driveNote, setDriveNote] = useState('')
-  const files = (message.attachments || [])
-    .map(entry => (typeof entry === 'string' ? { name: entry } : entry))
-    .filter(entry => entry?.name)
-  if (!files.length) return null
-  const gmail = message.source === 'Gmail',
-    canSave = gmail && Boolean(drive?.available)
-  const download = async (index: number, name: string) => {
-    setPending(index)
-    setError('')
-    try {
-      const response = await fetch(`/api/communications/${encodeURIComponent(message.id)}/attachments/${index}`, {
-        credentials: 'same-origin',
-      })
-      if (!response.ok) {
-        const result = await response.json().catch(() => ({}))
-        throw new Error(result.error || 'Could not download this attachment.')
-      }
-      const url = URL.createObjectURL(await response.blob()),
-        link = document.createElement('a')
-      link.href = url
-      link.download = name
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not download this attachment.')
-    } finally {
-      setPending(null)
-    }
-  }
-  const openPicker = async (index: number) => {
-    // Always reload: a task may have been created since the picker was last opened.
-    setError('')
-    setDriveNote('')
-    setPicking(index)
-    setTargets(null)
-    try {
-      const result = (await request(`/api/communications/${encodeURIComponent(message.id)}/drive-targets`)) as {
-        targets: DriveTarget[]
-      }
-      setTargets(result.targets)
-      setTarget(result.targets[0]?.id || '')
-    } catch (e) {
-      setPicking(null)
-      setError(e instanceof Error ? e.message : 'Could not load tasks for this email.')
-    }
-  }
-  const targetLabel = (t: DriveTarget) =>
-    t.kind === 'Subtask'
-      ? `↳ ${t.title}`
-      : `${t.title}${t.clientName || t.projectName ? ` — ${[t.clientName, t.projectName].filter(Boolean).join(' / ')}` : ''}`
-  const saveToDrive = async (index: number) => {
-    const chosen = targets?.find(t => t.id === target)
-    if (!chosen) return
-    setPending(index)
-    setError('')
-    setDriveNote('')
-    try {
-      const response = await fetch(`/api/communications/${encodeURIComponent(message.id)}/attachments/${index}/drive`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ taskId: chosen.id }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok && result.code !== 'ALREADY_SAVED')
-        throw new Error(result.error || 'Could not save this attachment to Google Drive.')
-      const where = chosen.kind === 'Subtask' ? `subtask “${chosen.title}”` : `task “${chosen.title}”`
-      if (result.file?.url) setSaved(previous => ({ ...previous, [index]: { url: result.file.url, where } }))
-      setPicking(null)
-      if (result.code === 'ALREADY_SAVED') {
-        setDriveNote(result.error)
-        return
-      }
-      try {
-        await drive?.onSaved()
-      } catch {
-        setDriveNote('Saved to Google Drive. Refresh the workspace to see the link on the task.')
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save this attachment to Google Drive.')
-    } finally {
-      setPending(null)
-    }
-  }
-  return (
-    <div className="communication-attachments">
-      <strong>Attachments</strong>
-      <ul>
-        {files.map((file, index) => (
-          <li key={`${index}:${file.name}`}>
-            <div className="communication-attachment-row">
-              {gmail ? (
-                <button
-                  type="button"
-                  className="communication-attachment-link"
-                  disabled={pending !== null}
-                  onClick={() => void download(index, file.name)}
-                  aria-label={`Download ${file.name}`}
-                >
-                  <Paperclip size={14} aria-hidden="true" />
-                  <span>{file.name}</span>
-                </button>
-              ) : (
-                <span className="communication-attachment-name">
-                  <Paperclip size={14} aria-hidden="true" />
-                  {file.name}
-                </span>
-              )}
-              {'size' in file && fileSize(file.size) ? <small>{fileSize(file.size)}</small> : null}
-              {canSave && picking !== index && (
-                <button
-                  type="button"
-                  className="secondary compact communication-drive-button"
-                  disabled={pending !== null}
-                  onClick={() => void openPicker(index)}
-                >
-                  <CloudUpload size={14} aria-hidden="true" /> Save to Drive
-                </button>
-              )}
-              {pending === index ? (
-                <small role="status">{picking === index ? 'Saving to Drive…' : 'Downloading…'}</small>
-              ) : null}
-              {saved[index] && (
-                <a
-                  className="communication-drive-saved"
-                  href={saved[index].url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Saved to {saved[index].where} · Open in Drive
-                </a>
-              )}
-            </div>
-            {picking === index && (
-              <div className="communication-drive-picker">
-                {targets === null ? (
-                  <small role="status">Loading tasks…</small>
-                ) : targets.length === 0 ? (
-                  <>
-                    <p>
-                      No task has been created from this email thread yet. Use “Create a project task” below (tasks made
-                      on the Tasks page are not linked to emails), then save the file to it or one of its subtasks.
-                    </p>
-                    <button type="button" className="secondary compact" onClick={() => setPicking(null)}>
-                      Close
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <label>
-                      Save “{file.name}” to
-                      <select value={target} disabled={pending !== null} onChange={e => setTarget(e.target.value)}>
-                        {targets.map(t => (
-                          <option key={t.id} value={t.id}>
-                            {targetLabel(t)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <small>
-                      Goes to the team Drive folder Client / Project / Task
-                      {targets.find(t => t.id === target)?.kind === 'Subtask' ? ' / Subtask' : ''}. Everyone with access
-                      to that Drive can open it.
-                    </small>
-                    <div className="communication-drive-actions">
-                      <button
-                        type="button"
-                        className="primary compact"
-                        disabled={pending !== null || !target}
-                        onClick={() => void saveToDrive(index)}
-                      >
-                        {pending === index ? 'Saving…' : 'Save'}
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary compact"
-                        disabled={pending !== null}
-                        onClick={() => setPicking(null)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      {driveNote && <p role="status">{driveNote}</p>}
-      {error && <p role="alert">{error}</p>}
-    </div>
-  )
-}
-class CommunicationRequestError extends Error {
-  constructor(
-    message: string,
-    public code?: string,
-  ) {
-    super(message)
-  }
-}
-const request = (url: string, method = 'GET', body?: unknown, signal?: AbortSignal) =>
-  requestJson(url, {
-    method: method as HttpMethod,
-    body,
-    signal,
-    fallback: 'Communication request failed.',
-    error: (message, _status, data) => new CommunicationRequestError(message, data.code),
-  })
 
 export default function WorkHub({
   clients,
@@ -406,7 +141,7 @@ export default function WorkHub({
       return
     }
     const controller = new AbortController()
-    void request('/api/communications/drive', 'GET', undefined, controller.signal)
+    void request<DriveStatus>('/api/communications/drive', 'GET', undefined, controller.signal)
       .then(r => setDriveAvailable(Boolean(r.available)))
       .catch(() => {
         if (!controller.signal.aborted) setDriveAvailable(false)
@@ -419,7 +154,7 @@ export default function WorkHub({
       return
     }
     const controller = new AbortController()
-    void request('/api/communications/send/status', 'GET', undefined, controller.signal)
+    void request<SendStatus>('/api/communications/send/status', 'GET', undefined, controller.signal)
       .then(result => setSendStatus({ canSend: Boolean(result.canSend) }))
       .catch(() => {
         if (!controller.signal.aborted) setSendStatus(null)
@@ -469,7 +204,7 @@ export default function WorkHub({
     }
   }
   const load = async (signal?: AbortSignal) => {
-    const prefs: Settings = await request('/api/communications/settings', 'GET', undefined, signal)
+    const prefs = await request<Settings>('/api/communications/settings', 'GET', undefined, signal)
     if (!alive.current || signal?.aborted) return prefs
     const catalog = prefs.gmailLabelCatalog || []
     setSettings(prefs)
@@ -637,14 +372,14 @@ export default function WorkHub({
     })
   const beginGmail = () =>
     act(async () => {
-      const result = await request('/api/communications/gmail/connect')
+      const result = await request<PermissionPage>('/api/communications/gmail/connect')
       window.location.assign(result.url)
     })
   const fetchLabels = () =>
     act(async () => {
       setLabelsLoading(true)
       try {
-        const result = await request('/api/communications/gmail/labels')
+        const result = await request<LabelList>('/api/communications/gmail/labels')
         setLabels(result.labels)
       } finally {
         setLabelsLoading(false)
@@ -687,7 +422,10 @@ export default function WorkHub({
     if (!selected || busy || !taskId) return
     const communication = selected
     return act(async () => {
-      const result = await request(`/api/communications/${communication.id}/link-task`, 'POST', { taskId, unlink })
+      const result = await request<LinkTaskResult>(`/api/communications/${communication.id}/link-task`, 'POST', {
+        taskId,
+        unlink,
+      })
       if (!alive.current) return
       const update = (entry: Message) =>
         entry.id === communication.id
@@ -736,7 +474,7 @@ export default function WorkHub({
     creatingTask.current = true
     return act(async () => {
       try {
-        const result = await request(`/api/communications/${communication.id}/create-task`, 'POST', {
+        const result = await request<CreateTaskResult>(`/api/communications/${communication.id}/create-task`, 'POST', {
           title,
           description,
           assignedToUserId: assignee,
@@ -852,12 +590,12 @@ export default function WorkHub({
     if (!wanted) return
     const controller = new AbortController()
     const page = (number: number) =>
-      request(
+      request<MessagePage>(
         `/api/communications/${encodeURIComponent(wanted.id)}/thread?page=${number}`,
         'GET',
         undefined,
         controller.signal,
-      ) as Promise<{ items?: Message[]; total?: number }>
+      )
     const find = (result: { items?: Message[] }) => (result.items || []).find(item => item.id === wanted.id)
     void (async () => {
       try {
@@ -954,156 +692,32 @@ export default function WorkHub({
         ))}
       </div>
       {config && settings && (
-        <div className="panel communication-settings">
-          <div className="panel-heading">
-            <h2>My integration settings</h2>
-          </div>
-          <div className="communication-settings-grid">
-            <div>
-              <h3>Gmail</h3>
-              <p>
-                {settings.gmailConnected
-                  ? `Connected: ${settings.gmailEmail}`
-                  : 'Connect your own Google account to import messages from selected Gmail labels.'}
-              </p>
-              {settings.gmailAvailable ? (
-                settings.gmailConnected ? (
-                  <>
-                    <small>
-                      Selected labels sync messages from the latest 10 days once at sign-in or when you click Refresh
-                      now or Sync Gmail. Previously imported messages remain in your Hub.
-                    </small>
-                    <button className="secondary" disabled={busy || labelsLoading} onClick={fetchLabels}>
-                      Refresh Gmail labels
-                    </button>
-                    {sendStatus &&
-                      (sendStatus.canSend ? (
-                        <small>Sending email from the tracker is allowed.</small>
-                      ) : (
-                        <button
-                          className="secondary"
-                          disabled={busy}
-                          title="Opens Google to approve sending email as you. Needed once."
-                          onClick={() =>
-                            void act(async () => {
-                              const result = await request('/api/communications/gmail/connect?send=1')
-                              window.location.assign(result.url)
-                            })
-                          }
-                        >
-                          Allow sending email
-                        </button>
-                      ))}
-                    <button
-                      className="secondary"
-                      disabled={busy || hubSync.integrations.gmail.phase === 'syncing'}
-                      onClick={sync}
-                    >
-                      {hubSync.integrations.gmail.phase === 'syncing' ? 'Syncing Gmail…' : 'Sync Gmail'}
-                    </button>
-                    <button
-                      className="secondary danger-button"
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          window.confirm('Disconnect your Gmail account? Imported private messages remain in your Hub.')
-                        )
-                          void act(async () => {
-                            await request('/api/communications/gmail', 'DELETE')
-                            await load()
-                          })
-                      }}
-                    >
-                      Disconnect
-                    </button>
-                  </>
-                ) : (
-                  <button className="primary" disabled={busy} onClick={beginGmail}>
-                    {settings.gmailReconnectRequired ? 'Reconnect Gmail' : 'Connect Gmail'}
-                  </button>
-                )
-              ) : (
-                <small>
-                  {settings.gmailPlatformEnabled
-                    ? 'Ask your account administrator to configure Gmail in Settings → Integrations.'
-                    : 'Internal Admin must enable Gmail for this account first.'}
-                </small>
-              )}
-              {labels.length > 0 && (
-                <div className="communication-labels">
-                  {labels.map(label => (
-                    <label key={label.id}>
-                      <input
-                        type="checkbox"
-                        checked={settings.gmailLabels.includes(label.id)}
-                        onChange={e =>
-                          setSettings({
-                            ...settings,
-                            gmailLabels: e.target.checked
-                              ? [...settings.gmailLabels, label.id]
-                              : settings.gmailLabels.filter(id => id !== label.id),
-                          })
-                        }
-                      />
-                      {label.name}
-                    </label>
-                  ))}
-                </div>
-              )}
-              {settings.gmailLabels.length > 0 && !labels.length && (
-                <p>
-                  Monitoring {settings.gmailLabels.length} saved label{settings.gmailLabels.length === 1 ? '' : 's'}.
-                  Refresh labels to change them.
-                </p>
-              )}
-            </div>
-            <div>
-              <h3>Discord</h3>
-              <p>
-                Link your personal Discord user ID. The existing workspace bot captures mentions of you and your DMs to
-                the bot. Your Hub loads those saved messages once at sign-in or when you sync Discord.
-              </p>
-              <label>
-                My Discord user ID
-                <input
-                  value={settings.discordUserId}
-                  onChange={e => setSettings({ ...settings, discordUserId: e.target.value })}
-                  placeholder="Numeric Discord user ID"
-                />
-              </label>
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={settings.captureMentions}
-                  onChange={e => setSettings({ ...settings, captureMentions: e.target.checked })}
-                />
-                Capture mentions of me
-              </label>
-              <small>
-                Personal person-to-person DMs cannot be captured by the bot. The bot needs access to the server channel
-                and message content.
-              </small>
-            </div>
-          </div>
-          <p>
-            GitHub and GitLab use your own personal tokens.{' '}
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => {
-                setTab('GitHub')
-                setConfig(false)
-                setSelected(null)
-                setCompose(false)
-              }}
-            >
-              Open Git ticket settings
-            </button>
-          </p>
-          <button className="primary" disabled={busy} onClick={saveSettings}>
-            Save my settings
-          </button>
-        </div>
+        <IntegrationSettingsPanel
+          settings={settings}
+          setSettings={setSettings}
+          labels={labels}
+          labelsLoading={labelsLoading}
+          busy={busy}
+          sendStatus={sendStatus}
+          gmailSyncing={hubSync.integrations.gmail.phase === 'syncing'}
+          onRefreshLabels={fetchLabels}
+          onAllowSending={() => void act(async () => window.location.assign(await googlePermissionUrl('send=1')))}
+          onSync={sync}
+          onDisconnect={() =>
+            void act(async () => {
+              await request('/api/communications/gmail', 'DELETE')
+              await load()
+            })
+          }
+          onConnectGmail={beginGmail}
+          onOpenGitSettings={() => {
+            setTab('GitHub')
+            setConfig(false)
+            setSelected(null)
+            setCompose(false)
+          }}
+          onSave={saveSettings}
+        />
       )}
       <div className="panel communication-results">
         <div className="communication-tabs" role="group" aria-label="Work Hub source">
@@ -1220,32 +834,7 @@ export default function WorkHub({
                   {tab === 'Manual' ? 'Manual logs' : tab === 'Gmail' ? 'Email messages' : 'Discord messages'}
                 </span>
               )}
-              {tab === 'Gmail' && (
-                <div className="communication-subject-search">
-                  <Search size={15} aria-hidden="true" />
-                  <input
-                    type="search"
-                    aria-label="Search emails by subject"
-                    placeholder="Search by subject…"
-                    maxLength={200}
-                    value={subjectSearch}
-                    onChange={e => setSubjectSearch(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Escape') setSubjectSearch('')
-                    }}
-                  />
-                  {subjectSearch && (
-                    <button
-                      type="button"
-                      className="communication-subject-clear"
-                      aria-label="Clear subject search"
-                      onClick={() => setSubjectSearch('')}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
+              {tab === 'Gmail' && <SubjectSearch value={subjectSearch} onChange={setSubjectSearch} />}
               <div className="communication-view-controls">
                 <label className="communication-page-size">
                   Show{' '}
@@ -1307,40 +896,12 @@ export default function WorkHub({
               ) : items.length ? (
                 <div className={`communication-list communication-list--${view.layout}`}>
                   {items.map(item => (
-                    <button
+                    <MessageCard
                       key={item.id}
-                      className={`communication-card${isUnread(item) ? ' unread' : ''}`}
-                      aria-pressed={selected?.id === item.id}
-                      aria-label={isUnread(item) ? `Unread: ${item.subject || 'Untitled communication'}` : undefined}
-                      onClick={() => openMessage(item)}
-                    >
-                      <span className="communication-card-meta">
-                        <strong className="communication-source">
-                          {item.source === 'Gmail'
-                            ? item.source_labels?.includes('SENT')
-                              ? 'Sent email'
-                              : 'Email'
-                            : item.source === 'Manual'
-                              ? 'Manual Log'
-                              : item.source}
-                        </strong>
-                        <span className="communication-status">{item.status}</span>
-                        <time dateTime={item.received_at}>{new Date(item.received_at).toLocaleString()}</time>
-                      </span>
-                      <span className="communication-card-content">
-                        <span className="communication-subject">{item.subject || 'Untitled communication'}</span>
-                        <span className="communication-sender">{item.sender}</span>
-                        <span className="communication-preview">
-                          {item.body.slice(0, 180) || 'Open to review this message.'}
-                        </span>
-                      </span>
-                      <span className="communication-card-footer">
-                        {item.linked_task_id && <span className="communication-task-badge">Linked to a task</span>}
-                        <span className="communication-open">
-                          Open message <ChevronRight size={15} aria-hidden="true" />
-                        </span>
-                      </span>
-                    </button>
+                      item={item}
+                      selected={selected?.id === item.id}
+                      onOpen={() => openMessage(item)}
+                    />
                   ))}
                 </div>
               ) : (
@@ -1351,40 +912,15 @@ export default function WorkHub({
                 </p>
               )}
             </div>
-            <div className="communication-pagination">
-              <span role="status">
-                {loading
-                  ? 'Loading…'
-                  : listError
-                    ? 'Unable to load messages'
-                    : total
-                      ? `Showing ${(page - 1) * view.pageSize + 1}–${Math.min(page * view.pageSize, total)} of ${total}`
-                      : 'Showing 0 messages'}
-              </span>
-              <div className="communication-page-buttons">
-                <button
-                  className="secondary"
-                  aria-label="Previous page"
-                  disabled={loading || Boolean(listError) || page <= 1}
-                  onClick={() => setPage(value => value - 1)}
-                >
-                  <ChevronLeft size={16} aria-hidden="true" />
-                  Previous
-                </button>
-                <span>
-                  Page {page} of {pages}
-                </span>
-                <button
-                  className="secondary"
-                  aria-label="Next page"
-                  disabled={loading || Boolean(listError) || page >= pages}
-                  onClick={() => setPage(value => value + 1)}
-                >
-                  Next
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
+            <Pagination
+              loading={loading}
+              failed={Boolean(listError)}
+              page={page}
+              pages={pages}
+              total={total}
+              pageSize={view.pageSize}
+              onPage={setPage}
+            />
           </>
         )}
       </div>
@@ -1418,63 +954,16 @@ export default function WorkHub({
           </div>
           {selected ? (
             <>
-              <div className="communication-body">
-                {threadLoading && !selectedThread.length ? (
-                  <p role="status">Loading thread…</p>
-                ) : threadError && !selectedThread.length ? (
-                  <p role="alert">
-                    {threadError}{' '}
-                    <button className="secondary" onClick={() => setThreadRetry(value => value + 1)}>
-                      Retry thread
-                    </button>
-                  </p>
-                ) : selectedThread.length > 1 ? (
-                  <>
-                    <p className="communication-thread-order">
-                      {selectedThread.length < threadTotal
-                        ? `${threadTotal} messages`
-                        : `${selectedThread.length} messages`}{' '}
-                      · newest first
-                    </p>
-                    {selectedThread.map((entry, index) => (
-                      <article
-                        key={entry.id}
-                        className={`communication-thread-message${index === 0 ? ' communication-thread-latest' : ''}`}
-                      >
-                        <strong>
-                          {index === 0 ? 'Latest · ' : ''}
-                          {entry.sender} · {new Date(entry.received_at).toLocaleString()}
-                          {entry.source_labels?.includes('SENT') ? ' · Sent from the tracker' : ''}
-                        </strong>
-                        <EmailBody body={entry.body} />
-                        <AttachmentList message={entry} drive={driveOptions} />
-                      </article>
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    <EmailBody body={selected.body} />
-                    <AttachmentList message={selected} drive={driveOptions} />
-                  </>
-                )}
-                {threadError && selectedThread.length > 0 && (
-                  <p role="alert">
-                    {threadError}{' '}
-                    <button className="secondary" onClick={() => setThreadRetry(value => value + 1)}>
-                      Retry thread
-                    </button>
-                  </p>
-                )}
-                {!threadError && selectedThread.length > 0 && selectedThread.length < threadTotal && (
-                  <button
-                    className="secondary"
-                    disabled={threadLoading}
-                    onClick={() => setThreadPage(value => value + 1)}
-                  >
-                    {threadLoading ? 'Loading…' : `Load older messages (${selectedThread.length} of ${threadTotal})`}
-                  </button>
-                )}
-              </div>
+              <MessageThread
+                message={selected}
+                thread={selectedThread}
+                total={threadTotal}
+                loading={threadLoading}
+                error={threadError}
+                drive={driveOptions}
+                onRetry={() => setThreadRetry(value => value + 1)}
+                onLoadOlder={() => setThreadPage(value => value + 1)}
+              />
               <div className="integration-actions">
                 {selected.source !== 'Manual' && selected.read_at && (
                   <button
@@ -1777,22 +1266,5 @@ export default function WorkHub({
         </div>
       )}
     </section>
-  )
-}
-
-/** An email's own text, with the earlier messages it quotes folded under "Show quoted text". */
-function EmailBody({ body }: { body?: string | null }) {
-  if (!body) return <p>No plain text body available.</p>
-  const { main, quoted } = splitQuoted(body)
-  return (
-    <>
-      <p>{main}</p>
-      {quoted && (
-        <details className="communication-quoted">
-          <summary>Show quoted text</summary>
-          <p>{quoted}</p>
-        </details>
-      )}
-    </>
   )
 }

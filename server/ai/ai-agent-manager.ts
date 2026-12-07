@@ -93,8 +93,7 @@ const missingTable = (error: any) =>
   (/platform_ai_agents/i.test(String(error?.message || '')) &&
     /does not exist|schema cache|not found/i.test(String(error?.message || '')))
 
-export const AI_NEEDS_SCHEMA =
-  'AI keys need database schema v44. Run database/migrations/schema-v44-platform-ai.sql, then try again.'
+export const AI_NEEDS_SCHEMA = 'AI keys need database schema v44. Run database/migrations.sql, then try again.'
 
 /** Whether an account has AI: its AI module is on (Internal Admin › the account › Modules). */
 export function aiModuleOn(modules: unknown) {

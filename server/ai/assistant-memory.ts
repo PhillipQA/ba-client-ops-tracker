@@ -42,7 +42,7 @@ export class MemoryError extends Error {
   }
 }
 const UNAVAILABLE =
-  'The assistant’s memory is unavailable. An existing database needs database/migrations/schema-v38-assistant-memory.sql.'
+  'The assistant’s memory is unavailable. An existing database needs database/migrations.sql (schema v38).'
 
 export const newNoteId = () => `m${randomBytes(4).toString('hex')}`
 

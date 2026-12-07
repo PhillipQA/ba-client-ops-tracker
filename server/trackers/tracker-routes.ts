@@ -516,12 +516,12 @@ export function trackerRoutes(app: Express, deps: Deps, core: TrackerCore, sheet
         )
       if (saved.error && 'seeds_rows' in patch)
         throw new TrackerError(
-          'Adding new Seeds projects as rows needs the database update database/migrations/schema-v37-tracker-seeds-rows.sql. Ask your administrator to run it.',
+          'Adding new Seeds projects as rows needs the database update database/migrations.sql (schema v37). Ask your administrator to run it.',
           503,
         )
       if (saved.error && 'members' in patch)
         throw new TrackerError(
-          'Adding people to a tracker needs the database update database/migrations/schema-v36-tracker-members.sql. Ask your administrator to run it.',
+          'Adding people to a tracker needs the database update database/migrations.sql (schema v36). Ask your administrator to run it.',
           503,
         )
       check(saved.error)
