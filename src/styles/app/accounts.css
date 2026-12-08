@@ -213,6 +213,66 @@
   color: #777;
   font-weight: 500;
 }
+/* My profile › Connected AI apps (AiConnections.tsx) */
+.ai-connections {
+  margin: 0 18px 18px;
+  padding-top: 14px;
+  border-top: 1px solid #383838;
+  display: grid;
+  gap: 9px;
+}
+.ai-connections h3 {
+  margin: 0;
+  font-size: 13px;
+  color: #fff;
+}
+.ai-connections p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ai-connections .muted {
+  color: #929292;
+}
+.ai-connections-address {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ai-connections-address code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 7px 9px;
+  border: 1px solid #383838;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.ai-connections-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.ai-connections-list li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid #383838;
+  border-radius: 6px;
+}
+.ai-connections-list strong,
+.ai-connections-list span {
+  display: block;
+  font-size: 12px;
+}
+.ai-connections-list span {
+  margin-top: 2px;
+  font-size: 11px;
+}
 .modal-actions {
   display: flex;
   justify-content: flex-end;

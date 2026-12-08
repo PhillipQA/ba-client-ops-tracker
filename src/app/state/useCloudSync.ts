@@ -28,6 +28,7 @@ import {
 } from '../store'
 import type { UiState } from './useUiState'
 import { TASK_LAYOUTS } from '../../features/tasks/taskViews'
+import { returnToMcp } from '../mcpReturn'
 
 export function useCloudSync(ui: UiState) {
   const {
@@ -155,7 +156,8 @@ export function useCloudSync(ui: UiState) {
     }
     void getAuthSession()
       .then(user => {
-        if (!cancelled) setAuthUser(user)
+        // Already signed in and connecting an AI app: straight back to its connection page.
+        if (!cancelled && !returnToMcp(user)) setAuthUser(user)
       })
       .catch(error => {
         console.error(error)

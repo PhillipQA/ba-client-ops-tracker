@@ -14,6 +14,7 @@ A workspace for business analysts and QA, built for iRipple's client work.
 | **Requirements & Traceability** | The RTM plus a QA workbench: test cases (with AI suggestions), test runs, defects, release readiness and a QA dashboard. |
 | **Trackers** | Spreadsheet-like tables that can follow a Google Sheet (one- or two-way) or an Excel file in Google Drive, with timelines, site rollouts, cell comments and rows that become tasks. **GIT Trackers** turn GitLab and GitHub tickets into rows, tasks and subtasks. |
 | **Reports and Jarvis** | Reports built from your own widgets, and **Jarvis**, the AI BA assistant, which drafts work for you to approve. |
+| **MCP server** | Connect Claude (or another MCP app) to your account to look up and update your work from there. See [Connecting Claude](docs/setup/mcp.md). |
 
 It is a React + Vite frontend served by an Express server (TypeScript, Node.js), with a PostgreSQL database. In production it runs on [Northflank](https://northflank.com).
 
@@ -195,6 +196,7 @@ All optional; the app works without them.
 | GitHub, GitLab | Each user, in Work Hub › integration settings. For GIT Trackers, an Administrator maps each repository to a Client and Project in Settings › Integrations › Repository mapping. |
 | DocHub (e-signatures) | Settings › Integrations. |
 | Jarvis (AI BA assistant) and the document agent | **Internal Admin › AI**: one provider, model and key per agent, used by every account. An account gets AI when its **AI** module is on (Internal Admin › the account › Modules). |
+| Claude and other MCP apps | Each person adds `https://<your app>/mcp` as a custom connector and signs in with OAuth; they can end it in My profile › Connected AI apps. Needs schema v51 and `APP_BASE_URL`. See [Connecting Claude (MCP)](docs/setup/mcp.md). |
 | Forgot password emails | `SMTP_*` settings; see [password recovery](docs/setup/password-recovery.md). |
 
 ## Commands
