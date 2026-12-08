@@ -19,7 +19,6 @@ import { isClosedProject, isWorkDone } from '../../src/features/tasks/lifecycle'
 import { withStartedSubtaskDates } from '../../src/features/tasks/subtaskStart'
 import { defaultWaitingOn } from '../../src/features/tasks/waitingOn'
 import {
-  findCommunicationTaskDuplicate,
   findSubtaskDuplicate,
   nextSubtaskOrder,
   subtaskParentProblem,
@@ -53,6 +52,24 @@ type Deps = {
 }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max + 1) : '')
+const sameTitle = (value: unknown) =>
+  String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+
+/** A task (not a subtask) of the same name for the same client and project, or for the client with no project. */
+export function sameNamedTask(items: any[], draft: { title: string; clientId: string; projectId: string }) {
+  const title = sameTitle(draft.title)
+  return items.find(
+    item =>
+      !item?.parentTaskId &&
+      (item?.type ?? 'Task') === 'Task' &&
+      String(item?.clientId || '') === draft.clientId &&
+      String(item?.projectId || '') === draft.projectId &&
+      sameTitle(item?.title) === title,
+  )
+}
 
 /** Builds a new task or subtask from a request, or says why it cannot be made. */
 export function newTaskFrom(body: any, state: any, user: SessionUser, today: string) {
@@ -107,7 +124,7 @@ export function newTaskFrom(body: any, state: any, user: SessionUser, today: str
 
   const duplicate = parent
     ? findSubtaskDuplicate(items, parent.id, title)
-    : findCommunicationTaskDuplicate(items, { title, clientId, projectId })
+    : sameNamedTask(items, { title, clientId, projectId })
   if (duplicate)
     throw new TaskWriteError(
       parent

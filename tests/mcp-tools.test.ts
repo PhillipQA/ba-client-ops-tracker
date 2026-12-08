@@ -22,8 +22,33 @@ const state = () => ({
     { id: 'u-off', name: 'Off Person', username: 'off', role: 'Contributor', status: 'Disabled' },
   ],
   items: [
-    { id: 't1', title: 'Go live', clientId: 'c1', projectId: 'p1', status: 'Open', assignedToUserId: 'u-bo' },
-    { id: 't2', title: 'Done task', clientId: 'c1', projectId: 'p1', status: 'Closed', assignedToUserId: 'u-bo' },
+    {
+      id: 't1',
+      type: 'Task',
+      title: 'Go live',
+      clientId: 'c1',
+      projectId: 'p1',
+      status: 'Open',
+      assignedToUserId: 'u-bo',
+    },
+    {
+      id: 't3',
+      type: 'Task',
+      title: 'Kickoff',
+      clientId: 'c1',
+      projectId: '',
+      status: 'Open',
+      assignedToUserId: 'u-bo',
+    },
+    {
+      id: 't2',
+      type: 'Task',
+      title: 'Done task',
+      clientId: 'c1',
+      projectId: 'p1',
+      status: 'Closed',
+      assignedToUserId: 'u-bo',
+    },
   ],
   taskSettings: {
     statuses: [
@@ -64,6 +89,15 @@ test('a new task needs an active client; its project is optional but must be act
   assert.throws(
     () => newTaskFrom({ title: 'go live', clientId: 'c1', projectId: 'p1' }, state(), admin, today),
     (error: any) => error.status === 409 && error.extra.taskId === 't1',
+  )
+  // Client-only tasks are unique for the client too; the same title under a project is a different task.
+  assert.throws(
+    () => newTaskFrom({ title: ' kickoff ', clientId: 'c1' }, state(), admin, today),
+    (error: any) => error.status === 409 && error.extra.taskId === 't3',
+  )
+  assert.equal(
+    newTaskFrom({ title: 'Kickoff', clientId: 'c1', projectId: 'p1' }, state(), admin, today).title,
+    'Kickoff',
   )
 })
 
