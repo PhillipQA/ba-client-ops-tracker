@@ -1083,6 +1083,19 @@
 .rtm-dialog.rtm-case-dialog {
   width: min(900px, 94vw);
 }
+.rtm-case-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.rtm-case-links a {
+  padding: 2px 8px;
+  border: 1px solid var(--rtm-border);
+  border-radius: 999px;
+  font-size: 12px;
+  text-decoration: none;
+}
 .rtm-case-label {
   display: flex;
   gap: 8px;
