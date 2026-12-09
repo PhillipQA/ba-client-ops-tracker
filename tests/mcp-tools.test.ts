@@ -230,7 +230,8 @@ test('create_test_cases: drafts only, requirements by code, one bad case does no
     },
     ctx,
   )
-  assert.deepEqual(result.created.map((entry: any) => entry.code), ['TC-001'])
+  const codes = result.created.map((entry: any) => entry.code)
+  assert.deepEqual(codes, ['TC-001'])
   assert.equal(result.failed.length, 2)
   assert.match(result.failed[0].error, /No requirement REQ-999/)
   assert.match(result.failed[1].error, /Steps are missing/)
