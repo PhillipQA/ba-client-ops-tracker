@@ -3,19 +3,15 @@
 // Everything runs as that person (see mcp-session.ts): lookups read the workspace scoped to what they can see, the
 // same way Jarvis does, and changes go through the app's own API routes, so the screens' rules apply. Changes are the
 // safe ones only: create work, change dates / priority / open status / waiting on, comment, log time, edit tracker
-// rows, draft test cases, record test results and raise or update defects. Nothing here deletes, closes, reassigns or sends to Seeds or
-// DocHub.
+// rows, draft test cases, record test results and raise or update defects. Nothing here deletes, closes, reassigns or
+// sends to Seeds or DocHub.
 
 import { scopedState, scopeFor } from '../../src/shared/access'
 import { agentTools, type AgentTool } from '../ai/assistant-agent'
 import { EFFORT_CATEGORIES } from '../../src/features/tasks/effort'
 import { DEFECT_SEVERITIES, DEFECT_STATUSES } from '../../src/features/requirements/defects'
 import { STEP_MARKS } from '../../src/features/requirements/testRuns'
-import {
-  TEST_CASE_LIMITS,
-  TEST_CASE_PRIORITIES,
-  TEST_CASE_TYPES,
-} from '../../src/features/requirements/testCases'
+import { TEST_CASE_LIMITS, TEST_CASE_PRIORITIES, TEST_CASE_TYPES } from '../../src/features/requirements/testCases'
 import {
   computeWidget,
   sourceFields,
@@ -691,7 +687,7 @@ const rtmTools: McpTool[] = [
         rtm: matrix.name,
         created,
         ...(failed.length ? { failed } : {}),
-        note: 'Added as Draft. Review them in the app (Requirements & Traceability › Test cases) and mark them Ready.',
+        note: 'Added as Draft. Review them in Requirements & Traceability › Test cases and mark them Ready.',
       }
     },
   },
