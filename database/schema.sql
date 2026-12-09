@@ -1,4 +1,4 @@
--- BA Client Ops Tracker: database schema (version 42)
+-- BA Client Ops Tracker: database schema (version 51)
 --
 -- Creates every table, constraint, index and function the app needs on an empty PostgreSQL 14+ database, plus the
 -- two starting sign-ins. Run it once, as the same database user the app connects with (DATABASE_URL):
@@ -30,7 +30,7 @@ begin
     ,'tenant_tracker_changes','tenant_tracker_rows','tenant_tracker_sources','tenant_tracker_task_links','tenant_t
     racker_templates','tenant_trackers','tracker_evidence_files','tracker_state','user_communication_settings','us
     er_communications','user_assistant_memory','user_email_signatures','user_task_timers','user_preferences','user_github_connections','user_github_issues','user_gitlab_connect
-    ions','user_gitlab_issues','tenant_git_repository_mappings','tenant_git_tracker_tickets','tenant_git_ticket_tasks','platform_ai_agents','tenant_test_cases','tenant_releases','tenant_test_runs','tenant_test_results','tenant_defects'
+    ions','user_gitlab_issues','tenant_git_repository_mappings','tenant_git_tracker_tickets','tenant_git_ticket_tasks','platform_ai_agents','tenant_test_cases','tenant_releases','tenant_test_runs','tenant_test_results','tenant_defects','mcp_oauth_clients','mcp_oauth_codes','mcp_oauth_tokens'
   ] loop
     if to_regclass(format('public.%I', name)) is not null then
       raise exception 'Stopped: public.% already exists, so this database is already set up. Nothing was changed.', name;
@@ -1887,6 +1887,56 @@ CREATE UNIQUE INDEX tenant_git_ticket_tasks_once
 CREATE INDEX tenant_git_ticket_tasks_task on public.tenant_git_ticket_tasks (tenant_id, task_id);
 
 
+-- MCP connections (v51): AI apps such as Claude connected to a person's account with OAuth (see server/mcp).
+--   mcp_oauth_clients   apps that registered themselves (OAuth dynamic client registration); no secrets
+--   mcp_oauth_codes     one-time sign-in codes, kept a few minutes until the app swaps them for tokens
+--   mcp_oauth_tokens    one row per connection: the person, the app, and hashes of its current access and refresh
+--                       tokens (the tokens themselves are never stored); revoked_at ends it
+CREATE TABLE public.mcp_oauth_clients (
+    client_id text NOT NULL PRIMARY KEY,
+    client_name text DEFAULT ''::text NOT NULL,
+    redirect_uris jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    CONSTRAINT mcp_oauth_clients_id_check CHECK ((length(client_id) between 16 and 100)),
+    CONSTRAINT mcp_oauth_clients_name_check CHECK ((length(client_name) <= 200))
+);
+
+CREATE TABLE public.mcp_oauth_codes (
+    code_hash text NOT NULL PRIMARY KEY,
+    client_id text NOT NULL REFERENCES public.mcp_oauth_clients(client_id) ON DELETE CASCADE,
+    organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+    user_id text NOT NULL,
+    redirect_uri text NOT NULL,
+    code_challenge text NOT NULL,
+    scope text DEFAULT ''::text NOT NULL,
+    resource text DEFAULT ''::text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT mcp_oauth_codes_hash_check CHECK ((code_hash ~ '^[a-f0-9]{64}$'::text))
+);
+
+CREATE TABLE public.mcp_oauth_tokens (
+    id uuid NOT NULL PRIMARY KEY,
+    client_id text NOT NULL REFERENCES public.mcp_oauth_clients(client_id) ON DELETE CASCADE,
+    organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+    user_id text NOT NULL,
+    scope text DEFAULT ''::text NOT NULL,
+    access_hash text NOT NULL,
+    access_expires_at timestamp with time zone NOT NULL,
+    refresh_hash text NOT NULL,
+    refresh_expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    CONSTRAINT mcp_oauth_tokens_access_check CHECK ((access_hash ~ '^[a-f0-9]{64}$'::text)),
+    CONSTRAINT mcp_oauth_tokens_refresh_check CHECK ((refresh_hash ~ '^[a-f0-9]{64}$'::text))
+);
+CREATE UNIQUE INDEX mcp_oauth_tokens_access ON public.mcp_oauth_tokens USING btree (access_hash);
+CREATE UNIQUE INDEX mcp_oauth_tokens_refresh ON public.mcp_oauth_tokens USING btree (refresh_hash);
+CREATE INDEX mcp_oauth_tokens_user ON public.mcp_oauth_tokens USING btree (organization_id, user_id);
+
+
 -- ----------------------------------------------------------------------------------------------------
 -- Starting sign-ins
 -- ----------------------------------------------------------------------------------------------------
@@ -1907,4 +1957,4 @@ VALUES ('admin', '00000000-0000-0000-0000-000000000001', 'Admin', '__BOOTSTRAP_R
 
 commit;
 
-select 'BA Client Ops Tracker database ready' as result, 50 as schema_version;
+select 'BA Client Ops Tracker database ready' as result, 51 as schema_version;

@@ -17,6 +17,7 @@ import { normalizeInterfaceMode } from '../../features/settings/appearance'
 import { seedStore } from '../store'
 import { forgetBrowserCopies } from './browserCopies'
 import type { UiState } from './useUiState'
+import { returnToMcp } from '../mcpReturn'
 
 export function useSignIn(ui: UiState) {
   const {
@@ -45,6 +46,8 @@ export function useSignIn(ui: UiState) {
   } = ui
   /** After a sign-in, by password or with Google: open the person's first page. */
   const enterAs = (user: AuthUser) => {
+    // Signing in to connect an AI app: back to its connection page.
+    if (returnToMcp(user)) return
     void workHubSync.setSession(user, true)
     setAuthUser(user)
     if (user.accountType === 'platform' && user.isPlatformAdmin) {
