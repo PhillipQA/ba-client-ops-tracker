@@ -160,7 +160,8 @@ export function sourceLinkLabel(link: string) {
     const repo = path.split('/-/')[0].split('/').filter(Boolean).slice(-1)[0] || url.host
     if (gitlab) {
       const [, kind, id] = gitlab
-      return `${repo} ${kind === 'merge_requests' ? '!' : kind === 'issues' ? '#' : '@'}${id.slice(0, kind === 'commit' ? 8 : 20)}`
+      if (kind === 'commit') return `${repo} @${id.slice(0, 8)}`
+      return `${repo} ${kind === 'merge_requests' ? '!' : '#'}${id.slice(0, 20)}`
     }
     if (github) {
       const [, kind, id] = github

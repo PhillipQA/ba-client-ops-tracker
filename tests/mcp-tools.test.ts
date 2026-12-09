@@ -230,10 +230,7 @@ test('create_test_cases: drafts only, requirements by code, one bad case does no
     },
     ctx,
   )
-  assert.deepEqual(
-    result.created.map((entry: any) => entry.code),
-    ['TC-001'],
-  )
+  assert.deepEqual(result.created.map((entry: any) => entry.code), ['TC-001'])
   assert.equal(result.failed.length, 2)
   assert.match(result.failed[0].error, /No requirement REQ-999/)
   assert.match(result.failed[1].error, /Steps are missing/)
@@ -246,17 +243,8 @@ test('create_test_cases: drafts only, requirements by code, one bad case does no
   assert.deepEqual(first.body.testCase.requirementIds, ['r2', 'r1'])
   assert.deepEqual(first.body.testCase.sourceLinks, [mr])
 
-  await assert.rejects(
-    () =>
-      tool.run({ rtm: 'BXI RTM', testCases: [{ title: 'Only bad', requirements: ['REQ-999'], steps: [] }] }, ctx),
-    /No test case was added/,
-  )
-  await assert.rejects(
-    () =>
-      tool.run(
-        { rtm: 'BXI RTM', testCases: Array.from({ length: 21 }, (_, i) => ({ title: `T${i}`, steps: [] })) },
-        ctx,
-      ),
-    /At most 20/,
-  )
+  const onlyBad = [{ title: 'Only bad', requirements: ['REQ-999'], steps: [] }]
+  await assert.rejects(() => tool.run({ rtm: 'BXI RTM', testCases: onlyBad }, ctx), /No test case was added/)
+  const tooMany = Array.from({ length: 21 }, (_, i) => ({ title: `T${i}`, steps: [] }))
+  await assert.rejects(() => tool.run({ rtm: 'BXI RTM', testCases: tooMany }, ctx), /At most 20/)
 })

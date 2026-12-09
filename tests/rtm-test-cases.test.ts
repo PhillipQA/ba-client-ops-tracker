@@ -86,8 +86,9 @@ test('a test case is checked: title, known values, RTM requirements, steps; Read
 
 test('source links: https only, each once, at most 10; old cases without them still save', () => {
   const mr = 'https://gitlab.com/iripple/bxi/-/merge_requests/142'
-  const clean = cleanTestCase({ title: 'X', sourceLinks: [` ${mr} `, mr, '', 'https://gitlab.com/iripple/bxi/-/issues/57'] }, matrix)
-  assert.deepEqual(clean.sourceLinks, [mr, 'https://gitlab.com/iripple/bxi/-/issues/57'])
+  const issue = 'https://gitlab.com/iripple/bxi/-/issues/57'
+  const clean = cleanTestCase({ title: 'X', sourceLinks: [` ${mr} `, mr, '', issue] }, matrix)
+  assert.deepEqual(clean.sourceLinks, [mr, issue])
   assert.deepEqual(cleanTestCase({ title: 'X' }, matrix).sourceLinks, [])
   assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: ['http://gitlab.local/a'] }, matrix), /https:\/\//)
   assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: ['javascript:alert(1)'] }, matrix), /https:\/\//)
