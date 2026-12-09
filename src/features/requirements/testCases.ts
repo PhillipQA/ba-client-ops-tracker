@@ -17,6 +17,8 @@ export const TEST_CASE_LIMITS = {
   step: 2000,
   steps: 50,
   requirements: 50,
+  links: 10,
+  link: 500,
   perMatrix: 2000,
   import: 500,
 } as const
@@ -34,6 +36,8 @@ export type TestCaseFields = {
   testData: string
   steps: TestCaseStep[]
   ownerId: string
+  /** Where the case came from: merge requests, issues or commits (https links). Cases saved before have none. */
+  sourceLinks?: string[]
 }
 export type RtmTestCase = TestCaseFields & {
   id: string
@@ -119,6 +123,54 @@ export function cleanTestCase(input: any, matrix: Pick<RtmMatrix, 'requirements'
     testData: text(input.testData, 'Test data', TEST_CASE_LIMITS.text, true),
     steps,
     ownerId: text(input.ownerId, 'Owner', 100),
+    sourceLinks: cleanSourceLinks(input.sourceLinks),
+  }
+}
+
+/** Source links: https addresses (a merge request, issue or commit), each once, at most 10. Blank lines are dropped. */
+export function cleanSourceLinks(value: unknown): string[] {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) throw new TestCaseError('Source links must be a list.')
+  const out: string[] = []
+  for (const item of value) {
+    const link = text(item, 'A source link', TEST_CASE_LIMITS.link)
+    if (!link) continue
+    let url: URL
+    try {
+      url = new URL(link)
+    } catch {
+      throw new TestCaseError(`“${link.slice(0, 80)}” is not a web address. Paste the full https:// link.`)
+    }
+    if (url.protocol !== 'https:')
+      throw new TestCaseError('Source links must start with https://, like a GitLab merge request link.')
+    if (!out.includes(url.href)) out.push(url.href)
+  }
+  if (out.length > TEST_CASE_LIMITS.links)
+    throw new TestCaseError(`A test case can have at most ${TEST_CASE_LIMITS.links} source links.`)
+  return out
+}
+
+/** A short name for a source link: “!142” for a GitLab merge request, “#57” for an issue, else the host and path. */
+export function sourceLinkLabel(link: string) {
+  try {
+    const url = new URL(link)
+    const path = url.pathname.replace(/\/+$/, '')
+    const gitlab = /\/-\/(merge_requests|issues|commit)\/([^/]+)/.exec(path)
+    const github = /\/(pull|issues|commit)\/([^/]+)$/.exec(path)
+    const repo = path.split('/-/')[0].split('/').filter(Boolean).slice(-1)[0] || url.host
+    if (gitlab) {
+      const [, kind, id] = gitlab
+      if (kind === 'commit') return `${repo} @${id.slice(0, 8)}`
+      return `${repo} ${kind === 'merge_requests' ? '!' : '#'}${id.slice(0, 20)}`
+    }
+    if (github) {
+      const [, kind, id] = github
+      const name = path.split('/').filter(Boolean)[1] || url.host
+      return `${name} ${kind === 'commit' ? '@' : '#'}${id.slice(0, kind === 'commit' ? 8 : 20)}`
+    }
+    return `${url.host}${path}`.slice(0, 80)
+  } catch {
+    return link.slice(0, 80)
   }
 }
 

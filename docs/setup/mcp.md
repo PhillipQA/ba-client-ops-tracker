@@ -27,8 +27,18 @@ Every tool acts as the signed-in person and follows the app's rules: their modul
 | --- | --- | --- |
 | Tasks & time (Tasks module) | `find_tasks`, `get_task`, `due_work`, `time_logged`, `recent_activity`, `get_project`, `get_client` | `create_task` (task or subtask), `update_tasks` (due date, follow-up date, priority, an open status, waiting on; for tasks they may change), `add_task_comment`, `log_time` |
 | Trackers | `list_trackers`, `read_tracker` (rows by column name, Secret columns left out) | `update_tracker_row` (with the row's version), `add_tracker_rows` |
-| RTM & QA (Requirements module) | `list_rtms`, `get_rtm`, `list_test_cases`, `list_test_runs`, `get_test_run`, `list_defects`, `release_readiness`, `qa_dashboard` | `record_test_result`, `create_defect`, `update_defect` |
+| RTM & QA (Requirements module) | `list_rtms`, `get_rtm`, `list_test_cases`, `list_test_runs`, `get_test_run`, `list_defects`, `release_readiness`, `qa_dashboard` | `create_test_cases` (always Draft, with source links), `record_test_result`, `create_defect`, `update_defect` |
 | Reports | `list_reports`, `run_report` (each widget's numbers, as the report page shows them; saved SQL queries are not run) | — |
+
+## Test cases from code changes (GitLab)
+
+Connect Claude to GitLab as well as to the tracker (GitLab's own MCP server on Premium or Ultimate, once an administrator allows it, or a community GitLab MCP server with a personal access token). Then one chat can go from the code to the RTM:
+
+1. *"Read merge request !142 in iripple/bxi and its linked issue."* Claude reads the diff and the ticket from GitLab.
+2. *"Draft test cases for it in the BXI RTM, linked to the right requirements."* Claude checks `get_rtm` and `list_test_cases`, then calls `create_test_cases` with the merge request link in each case's `sourceLinks`.
+3. In the app, Requirements & Traceability › Test cases: the new cases are **Draft**. Review, edit, and mark them **Ready**. Each case shows its source links (`bxi !142`), in the editor and when it is run.
+
+`create_test_cases` adds up to 20 cases per call, each with the next TC-number. A case that can't be saved (an unknown requirement, a bad link) is reported back and the others are still added. Through MCP it never sets a case to Ready. Source links can also be typed in the test case editor, one `https://` link per line (at most 10).
 
 Through MCP, nothing deletes, closes, reopens or reassigns work, and nothing is sent to Seeds or DocHub. Those stay in the app. A Viewer gets only the look-up tools.
 

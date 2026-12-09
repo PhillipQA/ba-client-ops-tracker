@@ -3,15 +3,15 @@
 // Everything runs as that person (see mcp-session.ts): lookups read the workspace scoped to what they can see, the
 // same way Jarvis does, and changes go through the app's own API routes, so the screens' rules apply. Changes are the
 // safe ones only: create work, change dates / priority / open status / waiting on, comment, log time, edit tracker
-// rows, record test results and raise or update defects. Nothing here deletes, closes, reassigns or sends to Seeds or
-// DocHub.
+// rows, draft test cases, record test results and raise or update defects. Nothing here deletes, closes, reassigns or
+// sends to Seeds or DocHub.
 
 import { scopedState, scopeFor } from '../../src/shared/access'
 import { agentTools, type AgentTool } from '../ai/assistant-agent'
 import { EFFORT_CATEGORIES } from '../../src/features/tasks/effort'
 import { DEFECT_SEVERITIES, DEFECT_STATUSES } from '../../src/features/requirements/defects'
 import { STEP_MARKS } from '../../src/features/requirements/testRuns'
-import { TEST_CASE_PRIORITIES } from '../../src/features/requirements/testCases'
+import { TEST_CASE_LIMITS, TEST_CASE_PRIORITIES, TEST_CASE_TYPES } from '../../src/features/requirements/testCases'
 import {
   computeWidget,
   sourceFields,
@@ -509,6 +509,21 @@ async function rtmOf(ctx: ToolContext, given: unknown) {
   return pick(list(state.rtms), given, 'RTM')
 }
 
+const CREATE_CASES_MAX = 20
+
+/** Requirement ids from codes (REQ-001) or ids of this RTM's requirements. */
+function requirementIdsOf(matrix: any, given: unknown): string[] {
+  const requirements = list(matrix.requirements)
+  return list(given).map(value => {
+    const wanted = str(value, 100)
+    const found =
+      requirements.find(requirement => String(requirement.id) === wanted) ||
+      requirements.find(requirement => String(requirement.code || '').toLowerCase() === wanted.toLowerCase())
+    if (!found) throw new ToolError(`No requirement ${wanted} in “${matrix.name}”. Use a code or id from get_rtm.`)
+    return String(found.id)
+  })
+}
+
 const rtmTools: McpTool[] = [
   {
     name: 'list_rtms',
@@ -583,7 +598,96 @@ const rtmTools: McpTool[] = [
           status: testCase.status,
           requirementIds: testCase.requirementIds,
           steps: list(testCase.steps).length,
+          sourceLinks: list(testCase.sourceLinks).length ? testCase.sourceLinks : undefined,
         })),
+      }
+    },
+  },
+  {
+    name: 'create_test_cases',
+    title: 'Draft test cases',
+    description: `Adds test cases to an RTM, always as Draft so a person reviews them in the app and marks them Ready. Use it after reading the requirement, ticket or code change the cases come from (for example a GitLab merge request), and put that link in sourceLinks. Up to ${CREATE_CASES_MAX} cases per call; each gets the next TC-number. Check list_test_cases first so you do not repeat a case that exists.`,
+    inputSchema: object(
+      {
+        rtm: { type: 'string', description: 'RTM name or id.' },
+        testCases: {
+          type: 'array',
+          minItems: 1,
+          maxItems: CREATE_CASES_MAX,
+          items: object(
+            {
+              title: { type: 'string', maxLength: TEST_CASE_LIMITS.title },
+              requirements: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Requirement codes (REQ-001) or ids from get_rtm that this case checks.',
+              },
+              type: { type: 'string', enum: [...TEST_CASE_TYPES] },
+              priority: { type: 'string', enum: [...TEST_CASE_PRIORITIES] },
+              preconditions: { type: 'string' },
+              testData: { type: 'string' },
+              steps: {
+                type: 'array',
+                maxItems: TEST_CASE_LIMITS.steps,
+                items: object({ action: { type: 'string' }, expected: { type: 'string' } }, ['action', 'expected']),
+              },
+              sourceLinks: {
+                type: 'array',
+                maxItems: TEST_CASE_LIMITS.links,
+                items: { type: 'string' },
+                description: 'https links to the merge request, issue or commit the case comes from.',
+              },
+            },
+            ['title', 'steps'],
+          ),
+        },
+      },
+      ['rtm', 'testCases'],
+    ),
+    readOnly: false,
+    module: 'requirements',
+    async run(args, ctx) {
+      const matrix = await rtmOf(ctx, args.rtm)
+      const cases = list(args.testCases)
+      if (!cases.length) throw new ToolError('Give at least one test case.')
+      if (cases.length > CREATE_CASES_MAX)
+        throw new ToolError(`At most ${CREATE_CASES_MAX} test cases per call; send the rest in another call.`)
+      const created: { id: string; code: string; title: string }[] = []
+      const failed: { title: string; error: string }[] = []
+      // One at a time, so each gets the next TC-number and one bad case does not stop the others.
+      for (const input of cases) {
+        const title = str(input?.title, TEST_CASE_LIMITS.title)
+        try {
+          const { testCase } = await call(ctx, 'POST', '/api/requirements/test-cases', {
+            matrixId: matrix.id,
+            testCase: {
+              code: '',
+              title,
+              requirementIds: requirementIdsOf(matrix, input?.requirements),
+              type: input?.type,
+              priority: input?.priority,
+              status: 'Draft',
+              preconditions: typeof input?.preconditions === 'string' ? input.preconditions : '',
+              testData: typeof input?.testData === 'string' ? input.testData : '',
+              steps: list(input?.steps).map(step => ({
+                action: typeof step?.action === 'string' ? step.action : '',
+                expected: typeof step?.expected === 'string' ? step.expected : '',
+              })),
+              ownerId: '',
+              sourceLinks: list(input?.sourceLinks),
+            },
+          })
+          created.push({ id: testCase.id, code: testCase.code, title: testCase.title })
+        } catch (error) {
+          failed.push({ title: title || '(no title)', error: (error as Error).message })
+        }
+      }
+      if (!created.length && failed.length) throw new ToolError(`No test case was added. ${failed[0].error}`)
+      return {
+        rtm: matrix.name,
+        created,
+        ...(failed.length ? { failed } : {}),
+        note: 'Added as Draft. Review them in Requirements & Traceability › Test cases and mark them Ready.',
       }
     },
   },

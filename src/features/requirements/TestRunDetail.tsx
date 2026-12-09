@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ArrowLeft, CheckCheck, Lock, Paperclip, Pencil, Play, RotateCcw, Search, Trash2, X } from 'lucide-react'
 import { type RtmMatrix } from './rtm'
-import { type RtmTestCase } from './testCases'
+import { sourceLinkLabel, type RtmTestCase } from './testCases'
 import { Modal, statusClass, type TestCaseStore } from './TestCases'
 import { defectFromResult, isOpenDefect, type RtmDefect } from './defects'
 import type { DefectEditorState, DefectStore } from './Defects'
@@ -551,7 +551,7 @@ function RunCase({
             {`This case changed since it was run here (${result!.status} by ${result!.executedByName}). Run its current steps to record a new result.`}
           </p>
         )}
-        {(testCase.preconditions || testCase.testData) && (
+        {(testCase.preconditions || testCase.testData || testCase.sourceLinks?.length) && (
           <div className="rtm-run-context">
             {testCase.preconditions && (
               <div>
@@ -563,6 +563,18 @@ function RunCase({
               <div>
                 <strong>Test data</strong>
                 <p>{testCase.testData}</p>
+              </div>
+            )}
+            {!!testCase.sourceLinks?.length && (
+              <div>
+                <strong>Source</strong>
+                <p className="rtm-case-links">
+                  {testCase.sourceLinks.map(link => (
+                    <a key={link} href={link} target="_blank" rel="noreferrer noopener">
+                      {sourceLinkLabel(link)}
+                    </a>
+                  ))}
+                </p>
               </div>
             )}
           </div>

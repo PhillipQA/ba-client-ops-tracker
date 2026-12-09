@@ -157,6 +157,7 @@ test('tools: unique names, an object schema and a description each; nothing dele
     'list_rtms',
     'record_test_result',
     'create_defect',
+    'create_test_cases',
     'list_reports',
     'run_report',
   ])
@@ -180,6 +181,71 @@ test('a person gets the tools of their modules, and a Viewer only the read-only 
     'update_tracker_row',
     'record_test_result',
     'create_defect',
+    'create_test_cases',
   ])
     assert.ok(!viewer.includes(write), write)
+})
+
+test('create_test_cases: drafts only, requirements by code, one bad case does not stop the rest', async () => {
+  const tool = allTools().find(entry => entry.name === 'create_test_cases')!
+  assert.equal(tool.readOnly, false)
+  assert.equal(tool.module, 'requirements')
+  const rtm = {
+    id: 'm1',
+    name: 'BXI RTM',
+    requirements: [
+      { id: 'r1', code: 'REQ-001', title: 'Login' },
+      { id: 'r2', code: 'REQ-002', title: 'Lock after wrong PINs' },
+    ],
+  }
+  const posted: any[] = []
+  let next = 1
+  const ctx: any = {
+    today,
+    state: async () => ({ ...state(), rtms: [rtm] }),
+    session: {
+      api: async (method: string, path: string, body: any) => {
+        posted.push({ method, path, body })
+        if (!body.testCase.steps.length) return { ok: false, status: 400, body: { error: 'Steps are missing.' } }
+        const code = `TC-00${next++}`
+        return { ok: true, status: 201, body: { testCase: { id: `tc${next}`, code, title: body.testCase.title } } }
+      },
+    },
+  }
+  const mr = 'https://gitlab.com/iripple/bxi/-/merge_requests/142'
+  const result: any = await tool.run(
+    {
+      rtm: 'BXI RTM',
+      testCases: [
+        {
+          title: 'Lock after 5 wrong PINs',
+          requirements: ['req-002', 'r1'],
+          steps: [{ action: 'Enter a wrong PIN 5 times', expected: 'The account locks' }],
+          sourceLinks: [mr],
+          status: 'Ready',
+        },
+        { title: 'Unknown requirement', requirements: ['REQ-999'], steps: [{ action: 'a', expected: 'b' }] },
+        { title: 'Server refuses', steps: [] },
+      ],
+    },
+    ctx,
+  )
+  const codes = result.created.map((entry: any) => entry.code)
+  assert.deepEqual(codes, ['TC-001'])
+  assert.equal(result.failed.length, 2)
+  assert.match(result.failed[0].error, /No requirement REQ-999/)
+  assert.match(result.failed[1].error, /Steps are missing/)
+  assert.equal(posted.length, 2, 'the case with an unknown requirement is not sent')
+  const first = posted[0]
+  assert.equal(first.method, 'POST')
+  assert.equal(first.path, '/api/requirements/test-cases')
+  assert.equal(first.body.matrixId, 'm1')
+  assert.equal(first.body.testCase.status, 'Draft', 'always a draft, whatever the AI asks')
+  assert.deepEqual(first.body.testCase.requirementIds, ['r2', 'r1'])
+  assert.deepEqual(first.body.testCase.sourceLinks, [mr])
+
+  const onlyBad = [{ title: 'Only bad', requirements: ['REQ-999'], steps: [] }]
+  await assert.rejects(() => tool.run({ rtm: 'BXI RTM', testCases: onlyBad }, ctx), /No test case was added/)
+  const tooMany = Array.from({ length: 21 }, (_, i) => ({ title: `T${i}`, steps: [] }))
+  await assert.rejects(() => tool.run({ rtm: 'BXI RTM', testCases: tooMany }, ctx), /At most 20/)
 })
