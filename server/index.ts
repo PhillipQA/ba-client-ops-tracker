@@ -93,6 +93,8 @@ import { createTimerStore, registerTimerRoutes } from './tasks/task-timers'
 import { createPreferenceStore, registerActionCenterRoutes } from './workspace/action-center-routes'
 import { registerDrfRoutes } from './documents/drf-documents'
 import { registerTaskRoutes } from './tasks/task-routes'
+import { registerTaskWriteRoutes } from './tasks/task-write-routes'
+import { registerMcpRoutes } from './mcp/mcp-routes'
 
 /**
  * Saves work the server changed for a person (a subtask made from an email, a subtask completed by a tick in a Google
@@ -376,6 +378,10 @@ setDiscordCapture((message, organizationId) => communications.captureDiscord(mes
 
 // Task evidence goes to the same shared Google Drive when it is connected.
 registerTaskRoutes(app, { drive: () => communications.driveFiler })
+// Creating tasks and the safe task changes, for callers other than the task screens (the MCP server's tools).
+registerTaskWriteRoutes(app, { commitWork: commitServerWork })
+// The MCP server and its OAuth sign-in, so AI apps such as Claude can work in a person's account (see server/mcp).
+registerMcpRoutes(app)
 
 if (!isProduction) {
   const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' })

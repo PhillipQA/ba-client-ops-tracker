@@ -16,7 +16,8 @@ The Express backend is grouped by responsibility. Each group of routes lives in 
 - `requirements/` — Requirements & Traceability test cases (with AI suggestions, `rtm-test-case-ai.ts`) and test runs (their own tables: `tenant_test_cases`, `tenant_releases`, `tenant_test_runs`, `tenant_test_results`), defects (`tenant_defects`), and release readiness (exit criteria and sign-offs in `tenant_releases`), with the access rules they share (`rtm-routes.ts`).
 - `integrations/` — Gmail, Google Drive and Calendar, Discord, Git providers, DocHub, email templates and AI credentials.
 - `trackers/` — tracker, row, column, task-link and Google Sheet routes.
-- `tasks/` — task comments, time entries and evidence files.
+- `tasks/` — task comments, time entries and evidence files, and creating tasks and their safe updates for other callers (`task-write-routes.ts`).
+- `mcp/` — the MCP server (`/mcp`) and its OAuth sign-in, so AI apps such as Claude can work in a person's account; see [docs/setup/mcp.md](../docs/setup/mcp.md).
 - `platform/` — Internal Admin, platform settings and authorization, static site serving.
 - `services/` — shared workspace rules such as notifications, follow-up rollover and save guards.
 

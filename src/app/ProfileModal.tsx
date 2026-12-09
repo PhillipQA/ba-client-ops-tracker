@@ -2,6 +2,7 @@ import { type AppTheme, THEME_OPTIONS, normalizeAppTheme } from '../features/set
 import type { UserAccount } from '../shared/types'
 import { X } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
+import { AiConnections } from '../features/accounts/AiConnections'
 
 export function ProfileModal({
   user,
@@ -134,6 +135,7 @@ export function ProfileModal({
             </button>
           </div>
         </form>
+        {user.accountType !== 'platform' && <AiConnections />}
       </div>
     </div>
   )

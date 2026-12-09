@@ -673,4 +673,63 @@ CREATE INDEX IF NOT EXISTS tenant_defects_matrix ON public.tenant_defects USING 
 
 commit;
 
-select 'BA Client Ops Tracker database ready' as result, 50 as schema_version;
+-- ==================================================================================================================
+-- Schema v51: MCP connections.
+--
+-- People can connect an AI app such as Claude to their own account (Settings › Connectors in claude.ai, with this
+-- app's /mcp address). The app signs them in with OAuth and keeps:
+--
+--   mcp_oauth_clients   apps that registered themselves (OAuth dynamic client registration); no secrets
+--   mcp_oauth_codes     one-time sign-in codes, kept a few minutes until the app swaps them for tokens
+--   mcp_oauth_tokens    one row per connection: the person, the app, and hashes of its current access and refresh
+--                       tokens (the tokens themselves are never stored); revoked_at ends it
+--
+-- Safe to run again. Until it is run, the MCP address answers that this update is needed; everything else works.
+
+begin;
+CREATE TABLE IF NOT EXISTS public.mcp_oauth_clients (
+    client_id text NOT NULL PRIMARY KEY,
+    client_name text DEFAULT ''::text NOT NULL,
+    redirect_uris jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    CONSTRAINT mcp_oauth_clients_id_check CHECK ((length(client_id) between 16 and 100)),
+    CONSTRAINT mcp_oauth_clients_name_check CHECK ((length(client_name) <= 200))
+);
+
+CREATE TABLE IF NOT EXISTS public.mcp_oauth_codes (
+    code_hash text NOT NULL PRIMARY KEY,
+    client_id text NOT NULL REFERENCES public.mcp_oauth_clients(client_id) ON DELETE CASCADE,
+    organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+    user_id text NOT NULL,
+    redirect_uri text NOT NULL,
+    code_challenge text NOT NULL,
+    scope text DEFAULT ''::text NOT NULL,
+    resource text DEFAULT ''::text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT mcp_oauth_codes_hash_check CHECK ((code_hash ~ '^[a-f0-9]{64}$'::text))
+);
+
+CREATE TABLE IF NOT EXISTS public.mcp_oauth_tokens (
+    id uuid NOT NULL PRIMARY KEY,
+    client_id text NOT NULL REFERENCES public.mcp_oauth_clients(client_id) ON DELETE CASCADE,
+    organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+    user_id text NOT NULL,
+    scope text DEFAULT ''::text NOT NULL,
+    access_hash text NOT NULL,
+    access_expires_at timestamp with time zone NOT NULL,
+    refresh_hash text NOT NULL,
+    refresh_expires_at timestamp with time zone NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_used_at timestamp with time zone,
+    revoked_at timestamp with time zone,
+    CONSTRAINT mcp_oauth_tokens_access_check CHECK ((access_hash ~ '^[a-f0-9]{64}$'::text)),
+    CONSTRAINT mcp_oauth_tokens_refresh_check CHECK ((refresh_hash ~ '^[a-f0-9]{64}$'::text))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS mcp_oauth_tokens_access ON public.mcp_oauth_tokens USING btree (access_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS mcp_oauth_tokens_refresh ON public.mcp_oauth_tokens USING btree (refresh_hash);
+CREATE INDEX IF NOT EXISTS mcp_oauth_tokens_user ON public.mcp_oauth_tokens USING btree (organization_id, user_id);
+commit;
+
+select 'BA Client Ops Tracker database ready' as result, 51 as schema_version;
