@@ -6,6 +6,7 @@ import {
   guessImportMapping,
   nextTestCaseCode,
   rowsToTestCases,
+  sourceLinkLabel,
   splitNumbered,
   stepsFromCells,
   testCaseCoverage,
@@ -81,6 +82,26 @@ test('a test case is checked: title, known values, RTM requirements, steps; Read
     'Ready',
   )
   assert.throws(() => cleanTestCase({ title: 'X', steps: 'one' }, matrix), /Steps must be a list/)
+})
+
+test('source links: https only, each once, at most 10; old cases without them still save', () => {
+  const mr = 'https://gitlab.com/iripple/bxi/-/merge_requests/142'
+  const issue = 'https://gitlab.com/iripple/bxi/-/issues/57'
+  const clean = cleanTestCase({ title: 'X', sourceLinks: [` ${mr} `, mr, '', issue] }, matrix)
+  assert.deepEqual(clean.sourceLinks, [mr, issue])
+  assert.deepEqual(cleanTestCase({ title: 'X' }, matrix).sourceLinks, [])
+  assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: ['http://gitlab.local/a'] }, matrix), /https:\/\//)
+  assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: ['javascript:alert(1)'] }, matrix), /https:\/\//)
+  assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: ['merge request 142'] }, matrix), /not a web address/)
+  assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: mr }, matrix), /must be a list/)
+  const many = Array.from({ length: 11 }, (_, i) => `https://gitlab.com/a/b/-/issues/${i + 1}`)
+  assert.throws(() => cleanTestCase({ title: 'X', sourceLinks: many }, matrix), /at most 10/)
+
+  assert.equal(sourceLinkLabel(mr), 'bxi !142')
+  assert.equal(sourceLinkLabel('https://gitlab.com/iripple/bxi/-/issues/57'), 'bxi #57')
+  assert.equal(sourceLinkLabel('https://gitlab.com/iripple/bxi/-/commit/0123456789abcdef'), 'bxi @01234567')
+  assert.equal(sourceLinkLabel('https://github.com/PhillipQA/app/pull/12'), 'app #12')
+  assert.equal(sourceLinkLabel('https://example.com/spec/'), 'example.com/spec')
 })
 
 test('the next TC-number follows the highest one; other codes are ignored', () => {
