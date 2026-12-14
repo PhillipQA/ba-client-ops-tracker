@@ -11,6 +11,13 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### MCP: draft test cases from code changes
+- **No database update.** Source links are saved with the test case.
+- New MCP tool **`create_test_cases`**: Claude adds up to 20 test cases to an RTM in one call, always as **Draft**, so a person reviews them and marks them Ready in the app. Requirements can be given by code (REQ-001) or id. A case that can't be saved is reported back while the others are still added.
+- Test cases have **Source links**: the merge requests, issues or commits a case checks (`https://` only, at most 10). They show as short labels (`bxi !142`, `bxi #57`) in the test case editor and when the case is run, and `list_test_cases` returns them. Typed in the editor one link per line.
+- With a GitLab MCP connector added in Claude too, one chat can read a merge request and draft its test cases with the link back to it. See [Test cases from code changes](docs/setup/mcp.md#test-cases-from-code-changes-gitlab).
+- Tests: source link rules and labels; `create_test_cases` saves drafts only, matches requirement codes, and keeps going past a bad case.
+
 ### MCP server: connect Claude to the tracker
 - **Database update needed: schema v51.** Back up, then run `database/migrations.sql` before deploying (it adds three tables for MCP connections; a new database gets them from `schema.sql`). Until it's run, everything else works and `/mcp` says the update is needed. `APP_BASE_URL` must be the public `https://` address.
 - The app is now an MCP server at **`/mcp`**. Each person adds it as a custom connector in Claude (or another MCP app), signs in to the tracker, and clicks **Allow**. From then on, Claude works as them, seeing only what they can see in the app. See [Connecting Claude (MCP)](docs/setup/mcp.md).

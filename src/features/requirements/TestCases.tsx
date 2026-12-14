@@ -12,6 +12,7 @@ import {
   guessImportMapping,
   IMPORT_FIELDS,
   rowsToTestCases,
+  sourceLinkLabel,
   TEST_CASE_LIMITS,
   TEST_CASE_PRIORITIES,
   TEST_CASE_STATUSES,
@@ -355,6 +356,7 @@ const blank = (requirementId?: string): TestCaseFields => ({
   testData: '',
   steps: [{ action: '', expected: '' }],
   ownerId: '',
+  sourceLinks: [],
 })
 
 /** Add or edit one test case: its details, the requirements it checks, and its steps. */
@@ -393,9 +395,12 @@ export function TestCaseEditor({
           testData: value.testData,
           steps: value.steps.length ? value.steps : [{ action: '', expected: '' }],
           ownerId: value.ownerId,
+          sourceLinks: value.sourceLinks || [],
         }
       : blank(requirementId),
   )
+  // Typed one link per line; split into the list when saving.
+  const [linksText, setLinksText] = useState(() => (value?.sourceLinks || []).join('\n'))
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [find, setFind] = useState('')
@@ -420,7 +425,16 @@ export function TestCaseEditor({
     setError('')
     let clean: TestCaseFields
     try {
-      clean = cleanTestCase(fields, matrix)
+      clean = cleanTestCase(
+        {
+          ...fields,
+          sourceLinks: linksText
+            .split('\n')
+            .map(line => line.trim())
+            .filter(Boolean),
+        },
+        matrix,
+      )
     } catch (e) {
       return setError((e as Error).message)
     }
@@ -634,6 +648,25 @@ export function TestCaseEditor({
               ))}
             </select>
           </label>
+          <label className="span-2">
+            Source links
+            <textarea
+              value={linksText}
+              onChange={e => setLinksText(e.target.value)}
+              rows={2}
+              placeholder="https://gitlab.com/group/app/-/merge_requests/142"
+            />
+            <small>The merge requests, issues or commits this case checks, one https:// link per line.</small>
+          </label>
+          {value?.sourceLinks?.length ? (
+            <p className="rtm-case-links span-2">
+              {value.sourceLinks.map(link => (
+                <a key={link} href={link} target="_blank" rel="noreferrer noopener">
+                  {sourceLinkLabel(link)}
+                </a>
+              ))}
+            </p>
+          ) : null}
           {value && (
             <p className="rtm-hint span-2">
               Created by {value.createdByName} on {new Date(value.createdAt).toLocaleString()}; last changed by{' '}
