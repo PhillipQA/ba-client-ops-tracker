@@ -11,6 +11,11 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Fix: Log time on Seeds projects that have no Seeds tasks
+- **No database update.**
+- A task under a Seeds project whose Seeds task list is empty showed “Time is logged only on tasks under a Seeds project, tagged with a Seeds task” instead of the Log time form, and the task timer was hidden. That was left from the old rule that every entry needs a Seeds task (replaced in November: a Seeds task is needed only where Seeds requires one). Such tasks now show Log time and the timer, and time saves with no Seeds task (found on GTF Congressional Branch).
+- Log time is still blocked, with a clearer message, for work not under a Seeds project (“Move this work to Seeds first”) and for a Seeds project that requires a Seeds task but has none yet.
+
 ### MCP: draft test cases from code changes
 - **No database update.** Source links are saved with the test case.
 - New MCP tool **`create_test_cases`**: Claude adds up to 20 test cases to an RTM in one call, always as **Draft**, so a person reviews them and marks them Ready in the app. Requirements can be given by code (REQ-001) or id. A case that can't be saved is reported back while the others are still added.

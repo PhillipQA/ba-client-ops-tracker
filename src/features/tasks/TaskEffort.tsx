@@ -67,6 +67,15 @@ export default function TaskEffort({ item, allItems, currentUser, canLog, today,
   const seedsTaskId =
     chosenSeedsTask === NO_SEEDS_TASK ? '' : chosenSeedsTask || (rule ? defaultSeedsTask(rule, subtaskId) : '')
   const taskRequired = Boolean(rule?.taskRequired)
+  // Why time can't be logged here, if it can't. A Seeds project with no Seeds tasks still takes time, unless Seeds
+  // requires a Seeds task on it. Work not under a Seeds project (Before Seeds) is moved to Seeds first.
+  const blockedBySeeds = !rule
+    ? ''
+    : !rule.toSeeds && !rule.tasks.length
+      ? 'Time is logged only on work under a Seeds project. Move this work to Seeds first.'
+      : taskRequired && !rule.tasks.length
+        ? 'Seeds requires a Seeds task on this project, and it has none yet. Ask the project’s PM to add one in Seeds, then refresh Seeds.'
+        : ''
   const remarksRequired = Boolean(rule?.remarksRequired)
   const forSubtask = rule?.subtasks.find(subtask => subtask.id === subtaskId)
   // The Seeds product: the one chosen here, else what the task, its project or Seeds sets for this Seeds task.
@@ -308,7 +317,7 @@ export default function TaskEffort({ item, allItems, currentUser, canLog, today,
           subtask. The remarks are filled in as “subtask – task”, and you can edit them.
         </p>
       )}
-      {canLog && !editingId && (!rule || (!rule.logOnTaskId && rule.tasks.length > 0)) && (
+      {canLog && !editingId && (!rule || (!rule.logOnTaskId && !blockedBySeeds)) && (
         <TaskTimerBar taskId={item.id} usedDate={timedDate} onUse={takeTimed} />
       )}
       {canLog && rule && !rule.logOnTaskId && (
@@ -316,9 +325,9 @@ export default function TaskEffort({ item, allItems, currentUser, canLog, today,
           <div className="effort-log-head">
             <strong>{editingId ? 'Edit time entry (not yet in Seeds)' : 'Log time'}</strong>
           </div>
-          {!rule.tasks.length ? (
+          {blockedBySeeds ? (
             <p className="effort-message" role="status">
-              Time is logged only on tasks under a Seeds project, tagged with a Seeds task.
+              {blockedBySeeds}
             </p>
           ) : (
             <>
