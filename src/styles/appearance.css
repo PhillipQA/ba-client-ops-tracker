@@ -1466,6 +1466,51 @@ label > small {
 .app-shell.ui-refresh .lifecycle-requirements summary {
   color: #eef3fa;
 }
+/* Tracker page: the title, the chips beside it (client · project, how rows become tasks), the saved-view tabs (All rows)
+   and the notice banners sit straight on the wallpaper. Their soft see-through tints vanished over a bright sky, so
+   they get the same dark pill as the text above, with a lighter tint of their own colour. */
+.app-shell.ui-refresh .trk-page .trk-title h2 {
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.55),
+    0 0 14px rgba(0, 0, 0, 0.35);
+}
+.app-shell.ui-refresh .trk-page .trk-title .trk-chip {
+  padding: 3px 12px;
+  background: rgba(14, 20, 30, 0.78);
+  color: color-mix(in srgb, var(--k-accent) 55%, #fff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-accent) 45%, transparent);
+  backdrop-filter: blur(6px);
+}
+.app-shell.ui-refresh .trk-page .trk-title .trk-chip.warn {
+  color: color-mix(in srgb, var(--k-warning) 55%, #fff);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-warning) 45%, transparent);
+}
+.app-shell.ui-refresh .trk-page .trk-views .trk-view {
+  background: rgba(14, 20, 30, 0.72);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #eef3fa;
+  backdrop-filter: blur(6px);
+}
+.app-shell.ui-refresh .trk-page .trk-views .trk-view.dashed {
+  border-color: rgba(238, 243, 250, 0.55);
+  color: #d5deea;
+}
+.app-shell.ui-refresh .trk-page .trk-views .trk-view.on {
+  background: color-mix(in srgb, var(--k-accent) 32%, rgba(14, 20, 30, 0.88));
+  border-color: color-mix(in srgb, var(--k-accent) 70%, #fff);
+  color: #fff;
+}
+.app-shell.ui-refresh .trk-page .trk-banner {
+  background: color-mix(in srgb, var(--k-warning) 18%, rgba(14, 20, 30, 0.86));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-warning) 50%, transparent);
+  color: color-mix(in srgb, var(--k-warning) 45%, #fff);
+  backdrop-filter: blur(6px);
+}
+.app-shell.ui-refresh .trk-page .trk-banner .trk-text-button {
+  color: color-mix(in srgb, var(--k-accent) 45%, #fff);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .app-shell.ui-refresh .trk-page .trk-checkline {
   padding: 4px 12px;
   border-radius: 999px;
