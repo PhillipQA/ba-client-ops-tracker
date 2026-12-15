@@ -11,6 +11,10 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Trackers: readable on picture themes
+- **No database update.**
+- On a picture background (like the beach theme), the chips beside a tracker's title (client · project, "Rows → tasks · checkboxes → subtasks"), the saved-view tabs ("All rows · 2") and the notice banners ("1 site is missing tasks…", with its "Make tasks" link) were tinted see-through and faded into a bright sky. They now sit on the same dark pill as other text on the wallpaper, each in a lighter shade of its own colour (blue chips, amber banners), and the tracker title has a soft shadow.
+
 ### Fix: Log time on Seeds projects that have no Seeds tasks
 - **No database update.**
 - A task under a Seeds project whose Seeds task list is empty showed “Time is logged only on tasks under a Seeds project, tagged with a Seeds task” instead of the Log time form, and the task timer was hidden. That was left from the old rule that every entry needs a Seeds task (replaced in November: a Seeds task is needed only where Seeds requires one). Such tasks now show Log time and the timer, and time saves with no Seeds task (found on GTF Congressional Branch).
