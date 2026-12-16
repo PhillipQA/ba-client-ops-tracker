@@ -44,6 +44,7 @@ import { type Drill, type TasksFilter, tileDrill } from './drillDown'
 import { requestJson } from '../../shared/http'
 import { CustomizeBar, WidgetFrame } from './ActionCenterCustomize'
 import { DocHubWidget, RolloutsWidget, WorkHubWidget } from './ActionCenterWidgets'
+import { LogTimeWidget } from './LogTimeWidget'
 import { useActionCenterLayout } from './useActionCenterLayout'
 
 // Jarvis downloads when it is opened.
@@ -433,6 +434,8 @@ export function ActionCenterPage({ app, currentUser }: { app: AppState; currentU
   const renderItem = (item: LayoutItem): ReactNode => {
     if (item.id === 'counts')
       return <CountTiles tiles={tilesOf(item.settings)} readValue={tileValue} onOpen={editing ? undefined : openTile} />
+    if (item.id === 'logTime')
+      return <LogTimeWidget store={store} canLog={canWrite && store.seeds?.connected === true} />
     if (item.id === 'time')
       return (
         <TimeWidget
