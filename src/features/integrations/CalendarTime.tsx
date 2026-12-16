@@ -3,10 +3,14 @@
  * from the event (its date, its length in 15-minute steps, its title as the remarks); the person picks the Seeds
  * project, and the client when the project has none of its own. The entry is kept with the event and sent to Seeds
  * with the person's other time. One entry per event.
+ *
+ * The same form logs time by hand, with no event (the Action Center's Log time widget): today's date, a duration to
+ * pick, empty remarks. Those entries are kept and sent the same way.
  */
 import { Clock3, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Store } from '../../app/store'
+import { businessDateKey } from '../../shared/businessDate'
 import { requestJson } from '../../shared/http'
 import { Dialog } from '../../shared/ui/Dialog'
 import ClientSelect, { SearchSelect } from '../../shared/ui/SearchSelect'
@@ -65,7 +69,6 @@ export function CalendarTimeBlock({
   onEntries: (entries: CalendarTimeEntry[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState('')
   if (!entry)
     return (
       <>
@@ -73,7 +76,7 @@ export function CalendarTimeBlock({
           <Clock3 size={14} aria-hidden="true" /> Log time
         </button>
         {open && (
-          <CalendarTimeDialog
+          <LogTimeDialog
             event={event}
             store={store}
             onClose={() => setOpen(false)}
@@ -85,6 +88,23 @@ export function CalendarTimeBlock({
         )}
       </>
     )
+  return <CalendarTimeEntryRow entry={entry} store={store} onEntries={onEntries} />
+}
+
+/** One logged entry: hours on its project, whether it is in Seeds, and Send and Remove while it is not. */
+export function CalendarTimeEntryRow({
+  entry,
+  store,
+  onEntries,
+  showDate = false,
+}: {
+  entry: CalendarTimeEntry
+  store: Store
+  onEntries: (entries: CalendarTimeEntry[]) => void
+  /** Shows the entry's date and remarks (the widget's list; an event's card has its own date). */
+  showDate?: boolean
+}) {
+  const [error, setError] = useState('')
   const project = store.projects.find(candidate => candidate.id === entry.projectId)
   const remove = async () => {
     setError('')
@@ -98,13 +118,15 @@ export function CalendarTimeBlock({
       setError(failure instanceof Error ? failure.message : 'The time could not be removed.')
     }
   }
-  const summary = `${formatHours(entry.hours)} on ${project?.name || 'a project'} ·`
+  const day = showDate ? `${shortEntryDate(entry.date)} · ` : ''
+  const summary = `${day}${formatHours(entry.hours)} on ${project?.name || 'a project'} ·`
   const status = entry.seedsEntryId ? 'In Seeds' : 'Not sent'
   return (
     <div className="calendar-time">
       <span>
         <Clock3 size={14} aria-hidden="true" /> {summary} <strong>{status}</strong>
       </span>
+      {showDate && entry.note && <small className="calendar-time-note">{entry.note}</small>}
       {entry.seedsError && !entry.seedsEntryId && <small role="alert">{entry.seedsError}</small>}
       {!entry.seedsEntryId && (
         <span className="calendar-time-actions">
@@ -125,29 +147,39 @@ export function CalendarTimeBlock({
   )
 }
 
+/** "2026-12-16" → "Dec 16". */
+const shortEntryDate = (value: string) => {
+  const [year, month, day] = String(value || '')
+    .split('-')
+    .map(Number)
+  if (!year || !month || !day) return value
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 const HOURS = Array.from({ length: 13 }, (_, hour) => hour)
 const MINUTES = [0, 15, 30, 45]
 
-function CalendarTimeDialog({
+/** Logs time to Seeds: for a calendar event, or by hand when there is no event (starting at today, 1 hour). */
+export function LogTimeDialog({
   event,
   store,
   onClose,
   onSaved,
 }: {
-  event: CalendarEvent
+  event?: CalendarEvent
   store: Store
   onClose: () => void
   onSaved: (entries: CalendarTimeEntry[]) => void
 }) {
-  const start = eventHours(event)
+  const start = event ? eventHours(event) : 1
   const [projectId, setProjectId] = useState('')
   const [clientId, setClientId] = useState('')
-  const [date, setDate] = useState(event.date)
+  const [date, setDate] = useState(event?.date || businessDateKey())
   const [hours, setHours] = useState(Math.floor(start))
   const [minutes, setMinutes] = useState(Math.round((start % 1) * 60))
   const [seedsTaskId, setSeedsTaskId] = useState('')
   const [productId, setProductId] = useState('')
-  const [note, setNote] = useState(event.title.slice(0, MAX_SEEDS_REMARKS_LENGTH))
+  const [note, setNote] = useState((event?.title || '').slice(0, MAX_SEEDS_REMARKS_LENGTH))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const projects = useMemo(
@@ -162,7 +194,8 @@ function CalendarTimeDialog({
     [store.projects],
   )
   const project = store.projects.find(candidate => candidate.id === projectId)
-  const rule = project ? seedsTimeRule(store, { id: `calendar:${event.id}`, title: event.title, projectId }) : null
+  const work = event ? { id: `calendar:${event.id}`, title: event.title } : { id: 'manual:new', title: 'Manual time' }
+  const rule = project ? seedsTimeRule(store, { ...work, projectId }) : null
   const taskKey = seedsTaskId || rule?.taggedTaskId || ''
   const needsProduct = Boolean(rule?.products?.length && rule.needsProduct?.includes(taskKey))
   const save = async () => {
@@ -172,8 +205,7 @@ function CalendarTimeDialog({
       const result = await requestJson<{ entries: CalendarTimeEntry[] }>('/api/seeds/calendar-time', {
         method: 'POST',
         body: {
-          eventId: event.id,
-          eventTitle: event.title,
+          ...(event ? { eventId: event.id, eventTitle: event.title } : { manual: true }),
           projectId,
           ...(clientId && !project?.clientId ? { clientId } : {}),
           date,
@@ -192,7 +224,12 @@ function CalendarTimeDialog({
     }
   }
   return (
-    <Dialog title="Log time from the calendar" eyebrow={event.title} onClose={onClose} busy={busy}>
+    <Dialog
+      title={event ? 'Log time from the calendar' : 'Log time to Seeds'}
+      eyebrow={event ? event.title : 'Manual entry'}
+      onClose={onClose}
+      busy={busy}
+    >
       <form
         className="form-grid"
         onSubmit={submitEvent => {
@@ -251,7 +288,13 @@ function CalendarTimeDialog({
               ))}
             </select>
           </div>
-          <small>{event.allDay ? 'All-day event: set the time spent' : 'From the event, in 15-minute steps'}</small>
+          <small>
+            {!event
+              ? 'In 15-minute steps'
+              : event.allDay
+                ? 'All-day event: set the time spent'
+                : 'From the event, in 15-minute steps'}
+          </small>
         </label>
         {rule && rule.tasks.length > 0 && (
           <label className="span-2">
@@ -284,6 +327,7 @@ function CalendarTimeDialog({
           <input
             value={note}
             maxLength={MAX_SEEDS_REMARKS_LENGTH}
+            placeholder={event ? undefined : 'What you worked on'}
             onChange={change => setNote(change.target.value)}
             required={rule?.remarksRequired === true}
           />

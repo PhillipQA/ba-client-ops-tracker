@@ -11,6 +11,13 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Action Center: Log time to Seeds widget
+- **No database update.**
+- New widget **Log time to Seeds** (Customize › Add widget): a wide **Log time** button opens the same form as logging time from a Google Calendar event (project typed by name or SLSS #, date, duration in 15-minute steps, remarks, plus the Seeds task and product where Seeds asks for them), for time with no task or meeting behind it. It starts at today and 1 hour.
+- The widget lists your latest manual entries (date, hours, project, remarks, In Seeds / Not sent), each with **Send to Seeds** and **Remove** while not in Seeds, and **Send N to Seeds** for all unsent ones.
+- Manual entries are kept with calendar time (event id `manual:<id>`, titled "Manual time"), so they follow the same rules and go to Seeds with the rest of your time. Viewers, or a workspace without Seeds, see a note instead of the button.
+- Tests: manual entries get their own id each time, keep the remarks, and follow the same checks as calendar time.
+
 ### Trackers: readable on picture themes
 - **No database update.**
 - On a picture background (like the beach theme), the chips beside a tracker's title (client · project, "Rows → tasks · checkboxes → subtasks"), the saved-view tabs ("All rows · 2") and the notice banners ("1 site is missing tasks…", with its "Make tasks" link) were tinted see-through and faded into a bright sky. They now sit on the same dark pill as other text on the wallpaper, each in a lighter shade of its own colour (blue chips, amber banners), and the tracker title has a soft shadow.

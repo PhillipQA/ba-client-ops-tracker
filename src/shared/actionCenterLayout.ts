@@ -22,6 +22,7 @@ export type WidgetId =
   | 'custom'
   | 'pinned'
   | 'time'
+  | 'logTime'
   | 'followups'
   | 'trackerChanges'
   | 'links'
@@ -106,6 +107,13 @@ export const ACTION_CENTER_WIDGETS: WidgetDefinition[] = [
     id: 'time',
     label: 'My time this week',
     description: 'Hours logged each day against your weekly target, and time still to send to Seeds.',
+    width: 'half',
+    module: 'items',
+  },
+  {
+    id: 'logTime',
+    label: 'Log time to Seeds',
+    description: 'Log time on a Seeds project without a task or meeting, and send it to Seeds.',
     width: 'half',
     module: 'items',
   },

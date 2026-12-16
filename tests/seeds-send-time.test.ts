@@ -3,7 +3,13 @@ import test from 'node:test'
 import { registerSeedsRoutes } from '../server/seeds/seeds-routes'
 import { checkGoogleIdToken, seedsTimeBody, seedsTimeKey } from '../server/seeds/seeds-time'
 import { SeedsError } from '../server/seeds/seeds-client'
-import { calendarTimeOf, logCalendarTime, removeCalendarTime } from '../server/seeds/calendar-time'
+import {
+  calendarTimeOf,
+  isManualTime,
+  logCalendarTime,
+  MANUAL_TIME_TITLE,
+  removeCalendarTime,
+} from '../server/seeds/calendar-time'
 
 const CLIENT = '123-abc.apps.googleusercontent.com'
 const idToken = (claims: Record<string, unknown>) =>
@@ -253,6 +259,30 @@ test('time from a calendar event: on a Seeds project the person works on, once p
   const inSeeds = { ...logged.value.state, calendarTime: [{ ...entry, seedsEntryId: '901' }] }
   assert.ok(!removeCalendarTime(inSeeds, bea, 'k1').ok, 'once in Seeds it is removed there')
   assert.ok(!removeCalendarTime(logged.value.state, { ...bea, id: 'u-pao' }, 'k1').ok, 'not someone else’s')
+})
+
+test('manual time (the Log time widget): no event, each entry its own, same rules as calendar time', () => {
+  const state = workspace()
+  const manual = { manual: true, eventId: 'ignored', projectId: 'p1', date: '2026-11-09', hours: 1.5, note: 'UAT prep' }
+  const first = logCalendarTime(state, bea, manual, new Date('2026-11-09T09:00:00Z'), 'm1')
+  assert.ok(first.ok)
+  assert.deepEqual(
+    [first.value.entry.eventId, first.value.entry.eventTitle, first.value.entry.hours, first.value.entry.note],
+    ['manual:m1', MANUAL_TIME_TITLE, 1.5, 'UAT prep'],
+  )
+  assert.ok(isManualTime(first.value.entry))
+  assert.ok(!isManualTime({ eventId: 'g-1' }))
+  const second = logCalendarTime(first.value.state, bea, manual, new Date(), 'm2')
+  assert.ok(second.ok, 'the same project and day can be logged again by hand')
+  assert.equal(calendarTimeOf(second.value.state, 'u-bea').length, 2)
+  const fails = (input: any, user: any = bea) => {
+    const result = logCalendarTime(state, user, input, new Date(), 'x')
+    return result.ok ? '' : result.error
+  }
+  assert.match(fails({ ...manual, hours: 0.1 }), /15-minute/)
+  assert.match(fails({ ...manual, projectId: '' }), /project/)
+  assert.match(fails(manual, { ...bea, role: 'Viewer' }), /Viewers/)
+  assert.ok(removeCalendarTime(first.value.state, bea, 'm1').ok, 'removed like calendar time while not in Seeds')
 })
 
 test('calendar time is sent to Seeds with my other time, under its project', async () => {
