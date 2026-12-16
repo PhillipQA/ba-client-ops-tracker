@@ -4,6 +4,9 @@
  * sent to Seeds with the person's other time. It is the person's own: it never leaves the server in the workspace
  * (sanitizeStateForClient drops it) and is read through /api/seeds/calendar-time. One entry per event per person, so
  * the same meeting is not logged twice.
+ *
+ * Time logged by hand from the Action Center's Log time widget is kept the same way, with no event: its event id is
+ * `manual:<entry id>` and its title "Manual time", so it is listed, sent to Seeds and removed like calendar time.
  */
 import { isClosedProject } from '../../src/features/tasks/lifecycle'
 import { seedsTimeRule, type TimeEntry, validateTimeEntryInput } from '../../src/features/tasks/effort'
@@ -23,6 +26,10 @@ type Result<T> = { ok: true; value: T } | { ok: false; status: number; error: st
 
 const MAX_PER_PERSON = 5000
 const text = (value: unknown) => (value == null ? '' : String(value))
+export const MANUAL_TIME_TITLE = 'Manual time'
+
+/** Time logged by hand (the Action Center's Log time widget), not from a calendar event. */
+export const isManualTime = (entry: Pick<CalendarTimeEntry, 'eventId'>) => text(entry?.eventId).startsWith('manual:')
 
 /** This person's calendar time, newest first. */
 export const calendarTimeOf = (state: any, userId: string): CalendarTimeEntry[] =>
@@ -39,8 +46,9 @@ export const calendarTimeWork = (entry: CalendarTimeEntry) => ({
 })
 
 /**
- * Logs time for a calendar event: on an open Seeds project the person can work on (and a client of theirs, if one is
- * named), by the same rules as time on a task of that project (Seeds task, product, remarks, 15-minute steps).
+ * Logs time for a calendar event, or by hand (`manual: true`, no event): on an open Seeds project the person can work
+ * on (and a client of theirs, if one is named), by the same rules as time on a task of that project (Seeds task,
+ * product, remarks, 15-minute steps).
  */
 export function logCalendarTime(
   state: any,
@@ -51,9 +59,10 @@ export function logCalendarTime(
 ): Result<{ state: any; entry: CalendarTimeEntry }> {
   if (actor.role === 'Viewer') return { ok: false, status: 403, error: 'Viewers cannot log time.' }
   if (state?.seeds?.connected !== true)
-    return { ok: false, status: 409, error: 'Time from the calendar goes to Seeds, and Seeds is not turned on.' }
-  const eventId = text(input?.eventId).trim().slice(0, 1024)
-  const eventTitle = text(input?.eventTitle).trim().slice(0, 300) || 'Calendar event'
+    return { ok: false, status: 409, error: 'This time goes to Seeds, and Seeds is not turned on.' }
+  const manual = input?.manual === true
+  const eventId = manual ? `manual:${id}` : text(input?.eventId).trim().slice(0, 1024)
+  const eventTitle = manual ? MANUAL_TIME_TITLE : text(input?.eventTitle).trim().slice(0, 300) || 'Calendar event'
   if (!eventId) return { ok: false, status: 400, error: 'Choose the calendar event.' }
   const project = list(state?.projects).find((candidate: any) => candidate?.id && candidate.id === input?.projectId)
   if (!project) return { ok: false, status: 400, error: 'Choose the project.' }

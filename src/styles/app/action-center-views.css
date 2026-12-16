@@ -775,3 +775,49 @@ button.metric-card.ac-tile-open:focus-visible {
 .ac-report-drillable .crp-metric {
   cursor: pointer;
 }
+
+/* Log time to Seeds (LogTimeWidget.tsx): one wide Log time button, like the one on a task, then the latest entries. */
+.ac-log-time {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.ac-log-time-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--theme-border, rgba(128, 128, 128, 0.35));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--theme-surface, #1d1e21) 82%, transparent);
+  color: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ac-log-time-button:hover:not(:disabled) {
+  border-color: var(--theme-accent, #3b82f6);
+  background: color-mix(in srgb, var(--theme-accent, #3b82f6) 14%, var(--theme-surface, #1d1e21));
+}
+.ac-log-time-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ac-log-time-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ac-log-time-list li {
+  padding: 10px 12px;
+  border: 1px solid var(--theme-border, rgba(128, 128, 128, 0.25));
+  border-radius: 10px;
+}
+.calendar-time-note {
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
