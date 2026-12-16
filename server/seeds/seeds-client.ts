@@ -77,6 +77,8 @@ export interface SeedsSource {
 export class SeedsError extends Error {
   /** The field names Seeds sent before it failed, to check the mapping. */
   fields?: SeedsFields
+  /** When sending time: every other entry would fail the same way (the sign-in, or the app's permission). */
+  stopsAll?: boolean
   constructor(
     message: string,
     public status = 502,
@@ -515,6 +517,10 @@ export type SeedsReadOptions = {
   sleep?: (ms: number) => Promise<unknown>
 }
 
+/** A request that times out or drops is tried this many more times, waiting a little longer each time. */
+const NETWORK_RETRIES = 3
+const NETWORK_BACKOFF_MS = [2000, 5000, 10000]
+
 /**
  * Seeds limits how fast an app may read (429 Too Many Requests). One request at a time, a short gap between them,
  * and when Seeds says to slow down: wait as long as it asks (or longer each time), widen the gap, and carry on.
@@ -548,7 +554,14 @@ export function httpSeedsSource(
           signal: AbortSignal.timeout(timeoutMs),
         })
       } catch {
-        throw new SeedsError('Seeds could not be reached. The last synced access stays in place.')
+        // A slow or dropped request (out of hundreds in a sync) is tried again before the whole sync gives up.
+        if (attempt < NETWORK_RETRIES) {
+          await sleep(NETWORK_BACKOFF_MS[attempt])
+          continue
+        }
+        throw new SeedsError(
+          `Seeds could not be reached${what ? ` while reading ${what}` : ''}. The last synced access stays in place.`,
+        )
       }
       if (response.status === 429 && attempt < retries) {
         const seconds = Number(response.headers.get('retry-after'))

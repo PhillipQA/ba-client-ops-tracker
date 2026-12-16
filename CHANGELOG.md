@@ -11,6 +11,12 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Fix: Send my time stopped at the first refused project; Seeds sync gave up on one slow read
+- **No database update.**
+- **Send my time** stopped after the first entry Seeds refused with "Seeds did not allow it", treating it like a rejected sign-in, so the rest were never tried ("0 sent, 1 not" out of 10). Now only a rejected sign-in, or the app missing time-entry permission, stops the run. When Seeds refuses one project ("Project is not accessible"), that project's other entries get the same reason without asking Seeds again, and every other project's time is still sent.
+- **Seeds sync**: one request that timed out or dropped (out of the hundreds a sync makes) failed the whole sync, so access, projects and Seeds tasks stayed as they were at the last good sync ("Seeds could not be read… Showing access from the last sync"). Such a request is now tried 3 more times (after 2, 5 and 10 seconds). If it still fails, the message says what was being read.
+- Tests: a refused project does not stop the others and is asked once; a rejected sign-in still stops; dropped reads are retried, and a lasting failure names the read.
+
 ### Action Center: Log time to Seeds widget
 - **No database update.**
 - New widget **Log time to Seeds** (Customize › Add widget): a wide **Log time** button opens the same form as logging time from a Google Calendar event (project typed by name or SLSS #, date, duration in 15-minute steps, remarks, plus the Seeds task and product where Seeds asks for them), for time with no task or meeting behind it. It starts at today and 1 hour.
