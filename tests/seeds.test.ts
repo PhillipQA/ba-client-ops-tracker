@@ -750,6 +750,33 @@ test('when Seeds says to slow down, the reader waits as asked, widens the gap an
   )
 })
 
+test('a dropped or timed-out read is tried again; if it keeps failing, the error names what was being read', async () => {
+  const { fetcher } = fakeSeeds()
+  let drops = 2
+  const waits: number[] = []
+  const flaky = (async (url: string, init: any) => {
+    if (drops > 0 && url.includes('/projects/20/tasks')) {
+      drops--
+      throw new Error('The operation was aborted due to timeout')
+    }
+    return fetcher(url, init)
+  }) as any
+  const { snapshot: read } = await httpSeedsSource('t', undefined, flaky, 1000, {
+    gapMs: 0,
+    sleep: async ms => waits.push(ms),
+  }).read(new Set(['bea@company.com']))
+  assert.equal(read.assignments.length, 1, 'the sync finished after two dropped requests')
+  assert.deepEqual(waits.slice(0, 2), [2000, 5000])
+
+  const down = (async () => {
+    throw new Error('getaddrinfo ENOTFOUND')
+  }) as any
+  await assert.rejects(
+    httpSeedsSource('t', undefined, down, 1000, { gapMs: 0, sleep: async () => {} }).read(new Set()),
+    /Seeds could not be reached while reading .+\. The last synced access stays in place\./,
+  )
+})
+
 test('a long sync answers that it is running, and the card can follow it', async () => {
   const { createSeedsService } = await import('../server/seeds/seeds-routes')
   let release: () => void = () => {}

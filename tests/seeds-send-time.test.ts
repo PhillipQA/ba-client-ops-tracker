@@ -136,8 +136,8 @@ function fakeApp() {
   return app
 }
 
-function setup(post: (input: any) => Promise<string>, clientId = CLIENT) {
-  let stored: any = workspace()
+function setup(post: (input: any) => Promise<string>, clientId = CLIENT, start: any = workspace()) {
+  let stored: any = start
   const app = fakeApp()
   const pass = (_req: any, _res: any, next: () => void) => next()
   const sent: any[] = []
@@ -218,6 +218,47 @@ test('someone else’s Google account cannot send my time, and a failure is kept
 
   const unset = setup(async () => 'x', '')
   assert.equal((await unset.app.ask('POST', '/api/seeds/time/send', bea, { idToken: goodToken() })).status, 503)
+})
+
+test('a project Seeds refuses does not stop the others; a refused sign-in stops them all', async () => {
+  const twoProjects = () => {
+    const state: any = workspace()
+    state.projects.push({ id: 'p2', name: 'JD Bakery Pototan', clientId: 'c1', seedsId: '21', seedsProductId: '9' })
+    state.items.push({ id: 't2', title: 'Pototan Branch', projectId: 'p2', clientId: 'c1', timeEntries: [] })
+    // The refused project comes first, as in the bug: e6 and e7 on p2, then e1 and e2 on p1.
+    state.items[1].timeEntries = [entry('e6'), entry('e7', { hours: 3 })]
+    state.items = [state.items[1], state.items[0]]
+    return state
+  }
+  const notOnProject = () =>
+    Object.assign(new SeedsError('Seeds did not allow it. Project is not accessible', 403), { stopsAll: false })
+  const { app, sent, state } = setup(
+    async input => {
+      if (input.body.projectId === 21) throw notOnProject()
+      return `s-${input.key}`
+    },
+    CLIENT,
+    twoProjects(),
+  )
+  const result = await app.ask('POST', '/api/seeds/time/send', bea, { idToken: goodToken() })
+  assert.equal(result.body.sent, 2, 'p1’s entries still go')
+  assert.deepEqual(
+    result.body.failed.map((failure: any) => [failure.entryId, failure.error]),
+    [
+      ['e6', 'Seeds did not allow it. Project is not accessible'],
+      ['e7', 'Seeds did not allow it. Project is not accessible'],
+    ],
+  )
+  assert.equal(sent.filter(input => input.body.projectId === 21).length, 1, 'the refused project is asked once')
+  const p1 = state().items.find((item: any) => item.id === 't1').timeEntries
+  assert.ok(p1.find((e: any) => e.id === 'e1').seedsEntryId)
+
+  const signIn = setup(async () => {
+    throw Object.assign(new SeedsError('Seeds did not accept the sign-in.', 401), { stopsAll: true })
+  })
+  const stopped = await signIn.app.ask('POST', '/api/seeds/time/send', bea, { idToken: goodToken() })
+  assert.equal(signIn.sent.length, 1, 'a rejected sign-in is not repeated for every entry')
+  assert.equal(stopped.body.sent, 0)
 })
 
 test('a sent entry is removed in Seeds, not here', async () => {

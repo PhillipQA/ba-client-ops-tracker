@@ -700,7 +700,15 @@ export function registerSeedsRoutes(app: Express, deps: SeedsDeps) {
       const asked = text(req.body?.productId)
       const fallback = asked && seedsState(state).products.some(product => product.id === asked) ? asked : ''
       const outcome = new Map<string, { seedsEntryId?: string; error?: string; productId?: string }>()
+      // A project Seeds refused: its other entries get the same reason without asking again; other projects still go.
+      const refusedProjects = new Map<string, string>()
       for (const { item, entry } of todo) {
+        const projectKey = text(item?.projectId)
+        const refused = projectKey ? refusedProjects.get(projectKey) : undefined
+        if (refused) {
+          outcome.set(entry.id, { error: refused })
+          continue
+        }
         const body = seedsTimeBody(state, item, entry, fallback)
         if (!body.ok) {
           outcome.set(entry.id, { error: body.error })
@@ -718,8 +726,10 @@ export function registerSeedsRoutes(app: Express, deps: SeedsDeps) {
         } catch (error) {
           const message = error instanceof SeedsError ? error.message : 'Seeds could not be reached.'
           outcome.set(entry.id, { error: message })
-          // A rejected sign-in fails every entry the same way: stop rather than repeat it.
-          if (error instanceof SeedsError && (error.status === 401 || error.status === 403)) break
+          // A rejected sign-in (or missing permission) fails every entry the same way: stop rather than repeat it.
+          if (error instanceof SeedsError && error.stopsAll) break
+          if (error instanceof SeedsError && error.status === 403 && projectKey)
+            refusedProjects.set(projectKey, message)
         }
       }
       const now = new Date().toISOString()

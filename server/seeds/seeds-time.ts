@@ -144,11 +144,15 @@ export async function postSeedsTime(input: {
     return id == null ? 'sent' : String(id)
   }
   const said = String(answer?.error?.message || '').slice(0, 200)
-  if (response.status === 401) throw new SeedsError(`Seeds did not accept the sign-in.${said ? ` ${said}` : ''}`, 401)
+  const refused = (message: string, status: number, stopsAll: boolean) =>
+    Object.assign(new SeedsError(message, status), { stopsAll })
+  if (response.status === 401) throw refused(`Seeds did not accept the sign-in.${said ? ` ${said}` : ''}`, 401, true)
+  // With a reason, Seeds refused this entry (a project the person is not on); without one, the app's permission.
   if (response.status === 403)
-    throw new SeedsError(
+    throw refused(
       `Seeds did not allow it.${said ? ` ${said}` : ' The app may lack time-entry permission.'}`,
       403,
+      !said,
     )
   if (response.status === 429) throw new SeedsError('Seeds is busy. Try again in a minute.', 429)
   throw new SeedsError(said ? `Seeds said: ${said}` : `Seeds answered ${response.status}.`, response.status)
