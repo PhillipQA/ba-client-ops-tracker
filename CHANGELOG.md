@@ -18,7 +18,13 @@ Released with pull request #110.
 - **Quotes match the way people copy text.** Curly vs straight quotes and apostrophes, en/em dashes, bullets, extra spaces and capital letters no longer break a match, and a quote may skip words with "...". A changed word, number or negation still never matches.
 - **Plain text to the AI.** The source is sent as plain text with its id, type and mapping, not escaped inside JSON, so quotes copy cleanly.
 - **Higher limits:** 300 requirements and 200 open questions per FSD (were 120 and 100).
-- Tests: splitting keeps every character, merged reviews keep each part's requirements and gaps, a bad quote drops only its requirement, typography-insensitive matching never accepts a changed number, saved reviews stay strict.
+- **Calculations in tables are read.** The review was told to treat table figures as sample data and never derive a calculation from rows, and tables lost their shape on the way in. Now:
+  - The AI extracts a calculation the source states (a formula, a "computed as" column or note, or a computation table of inputs, rates and results), with its inputs, operation, rounding and conditions, and checks it against the example rows. When only sample values suggest a formula, it proposes it as a question to confirm, citing the rows, instead of skipping it or making it a requirement.
+  - **PDF**: each line is rebuilt from where its text sits, so a table row keeps its columns apart ("Gross Sales | 1,000 | VAT | 120") instead of running together.
+  - **Word**: tables get a header rule after their first row, and calculated fields keep their formula beside the result ("[formula: =SUM(ABOVE)] 880").
+  - **Excel (.xlsx/.xlsm) can now be uploaded** as a source (FSD, BRD and test case creation): every sheet as a table, with each formula beside its value ("880 [= B2-C2]"), shared formulas shown as "like C2", hidden sheets marked.
+  - Quotes may span table cells: the "|" between cells and header rules count as spaces when matching.
+- Tests: PDF rows keep their columns, Word tables keep headers and field formulas, Excel sheets keep formulas (including shared ones); splitting keeps every character, merged reviews keep each part's requirements and gaps, a bad quote drops only its requirement, typography-insensitive matching never accepts a changed number, saved reviews stay strict.
 
 ### Fix: Send my time stopped at the first refused project; Seeds sync gave up on one slow read
 - **No database update.**

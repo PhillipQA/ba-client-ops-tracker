@@ -57,7 +57,7 @@ const SOURCE_KINDS: TestCaseSourceKind[] = [
   'Supporting document',
   'Chat',
 ]
-const ACCEPT = '.pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff'
+const ACCEPT = '.pdf,.docx,.xlsx,.xlsm,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff'
 function freshDraft(): Draft {
   return {
     suiteName: 'Test Case Suite',
