@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 /**
  * The AI agents (BA Assistant, Document Agent). Their keys are set once, in Internal Admin › AI, and serve every
  * account that has its AI module on (Internal Admin › the account › Modules). Accounts no longer hold AI keys.
+ * Each agent can be tested there: one tiny request with its provider, model and key.
  */
 import type { Express, Request, Response, NextFunction } from 'express'
 import rateLimit from 'express-rate-limit'
@@ -11,6 +12,7 @@ import {
   normalizeAiConfig,
   type AiProvider,
 } from '../integrations/tenant-integrations'
+import { runTenantAi } from './tenant-ai'
 export { AI_UNAVAILABLE } from './ai-messages'
 
 export type AiAgentId = 'ba_assistant' | 'document'
@@ -206,12 +208,72 @@ export function createAiAgentManager(db: any) {
     if (error) throw new IntegrationError('The AI key could not be removed.', 503)
   }
 
-  return { active, summary, save, remove }
+  /**
+   * Sends one tiny request with an agent's provider, model and key, to show whether they work before anyone uses AI.
+   * Uses what is in the form when given (a key not yet saved, another model), else what is saved. Never saves.
+   */
+  async function test(agentId: AiAgentId, input: any, run: typeof runTenantAi = runTenantAi) {
+    const { row: saved } = await agentRow(agentId)
+    const config = normalizeAiConfig(
+      input?.config ||
+        (saved ? { provider: saved.provider, model: saved.model } : AI_AGENT_DEFINITIONS[agentId].defaultConfig),
+    )
+    let secret = typeof input?.secret === 'string' ? input.secret.trim() : ''
+    if (!secret && saved) {
+      if (normalizeAiConfig({ provider: saved.provider, model: saved.model }).provider !== config.provider)
+        throw new IntegrationError('Enter that provider’s key to test it.')
+      secret = decryptAgentSecret(saved.encrypted_secret, agentId)
+    }
+    if (!secret) throw new IntegrationError('Enter an API key to test.')
+    const started = Date.now()
+    try {
+      // Room to answer: models that think first would otherwise stop short and look broken.
+      const reply = await run(secret, config, 'Reply with the single word OK.', 'Connection test.', 30000, 2048)
+      return {
+        ok: true,
+        provider: config.provider,
+        model: config.model,
+        ms: Date.now() - started,
+        message: `Connected: ${config.model} replied (“${reply.trim().slice(0, 40)}”) in ${((Date.now() - started) / 1000).toFixed(1)} s.`,
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        provider: config.provider,
+        model: config.model,
+        message: aiTestError(error, secret, config.model),
+      }
+    }
+  }
+
+  return { active, summary, save, remove, test }
+}
+
+/** What went wrong in a test, in plain words, with the provider's own reason; the key itself is never shown. */
+export function aiTestError(error: unknown, secret: string, model: string) {
+  const raw = String((error as any)?.message || error || 'Unknown error')
+  const hide = (text: string) => (secret ? text.split(secret).join('••••') : text)
+  const status = Number((error as any)?.status) || Number(/\((\d{3})\)/.exec(raw)?.[1]) || 0
+  const said = hide(raw).replace(/\s+/g, ' ').slice(0, 300)
+  if (
+    status === 401 ||
+    /api key not valid|invalid api key|incorrect api key|invalid x-api-key|unauthori[sz]ed/i.test(raw)
+  )
+    return `The key was rejected. Check that it is the whole key for this provider. (${said})`
+  if (status === 403 || /permission|not allowed|forbidden/i.test(raw))
+    return `The key has no access to ${model}. Check the model name and the key's project or permissions. (${said})`
+  if (status === 404 || /not found|does not exist|unknown model|model_not_found/i.test(raw))
+    return `The model “${model}” was not found. Check its exact name with the provider. (${said})`
+  if (status === 429 || /quota|rate limit|resource.?exhausted|insufficient/i.test(raw))
+    return `The provider refused for quota or rate limits. Check the account's billing and limits. (${said})`
+  if (/timeout|timed out|aborted|ENOTFOUND|ECONNRE|fetch failed|network/i.test(raw))
+    return `The provider could not be reached in time. Try again. (${said})`
+  return `The test failed: ${said}`
 }
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => any
 
-/** Internal Admin › AI: one key per agent, for every account with AI on. There is no connection test. */
+/** Internal Admin › AI: one key per agent, for every account with AI on, and a test of each before it is used. */
 export function registerAiAgentRoutes(
   app: Express,
   deps: {
@@ -264,6 +326,13 @@ export function registerAiAgentRoutes(
     wrap(async (req, res) => {
       const actor = (req as any).authUser
       res.json(await deps.manager.save(agent(req), req.body || {}, actor?.name || actor?.username || 'Internal Admin'))
+    }),
+  )
+  app.post(
+    '/api/internal-admin/ai-agents/:agentId/test',
+    ...scope,
+    wrap(async (req, res) => {
+      res.json(await deps.manager.test(agent(req), req.body || {}))
     }),
   )
   app.delete(
