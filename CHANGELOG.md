@@ -11,6 +11,12 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Internal Admin › AI: Test button
+- **No database update.**
+- Each AI agent card (BA Assistant, Document Agent) has a **Test** button again (removed in November when the keys moved here). It sends one tiny request with what is in the form: a key not yet saved, another provider or model, or else the saved key. Nothing is saved.
+- The result shows under the card: "Connected: gpt-6.2-sol replied ("OK") in 1.2 s." in green, or in red what went wrong in plain words with the provider's own reason (key rejected, no access to the model, model not found, quota or rate limits, not reachable). The key is never shown.
+- Tests: the form's values are tested, the saved key is used when the key box is empty, nothing is saved, and failures are explained without the key.
+
 ### FSD creation: reads the whole source, and one bad quote no longer fails the review
 - **No database update.**
 - **Long sources are read in full.** A source (up to 120,000 characters) went to the AI in one request with an ~18,000-token reply, and every requirement carries exact quotes, so a long BRD's review ran out of room: later parts were left unreviewed or the reply came back cut off ("could not be read"). Sources over 24,000 characters are now reviewed in parts (at paragraph breaks, nothing dropped), all parts at once, and the reviews are merged; the summary says what each part established.

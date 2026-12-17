@@ -85,3 +85,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Internal Admin › AI › Test: green when the provider answered, red with its reason when not. */
+.ai-agent-test.ok {
+  color: var(--k-success, #2f9e5f);
+}
+.ai-agent-test.failed {
+  color: var(--k-danger, #d9534f);
+}

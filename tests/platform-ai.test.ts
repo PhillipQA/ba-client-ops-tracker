@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { aiModuleOn, createAiAgentManager, decryptAgentSecret, encryptAgentSecret } from '../server/ai/ai-agent-manager'
+import {
+  aiModuleOn,
+  aiTestError,
+  createAiAgentManager,
+  decryptAgentSecret,
+  encryptAgentSecret,
+} from '../server/ai/ai-agent-manager'
 
 process.env.TENANT_INTEGRATION_MASTER_KEY = 'cd'.repeat(32)
 const key = 'sk-platform-ai-key-for-everyone-9876'
@@ -117,11 +123,11 @@ test('platform keys are bound to their agent', () => {
   assert.equal(aiModuleOn(null), false)
 })
 
-test('accounts no longer hold AI keys, and there is no connection test', () => {
+test('accounts no longer hold AI keys; Internal Admin can test each agent', () => {
   const manager = read('server/ai/ai-agent-manager.ts')
   assert.match(manager, /'\/api\/internal-admin\/ai-agents'/)
   assert.doesNotMatch(manager, /\/api\/account\/ai-agents/)
-  assert.doesNotMatch(manager, /\/test'/, 'no Test route')
+  assert.match(manager, /'\/api\/internal-admin\/ai-agents\/:agentId\/test'/, 'the Test route is Internal Admin only')
   assert.match(
     read('server/index.ts'),
     /registerAiAgentRoutes\(app, \{ requireAuth, requirePlatformAdmin, manager: aiAgents \}\)/,
@@ -129,9 +135,47 @@ test('accounts no longer hold AI keys, and there is no connection test', () => {
   const settings = read('src/features/settings/Settings.tsx')
   assert.doesNotMatch(settings, /AI Agents|AIAgentManager|ai-agents/)
   const panel = read('src/features/admin/PlatformAiAgents.tsx')
-  assert.doesNotMatch(panel, /Test/)
+  assert.match(panel, /ai-agents\/\$\{value\.id\}\/test/)
   assert.match(read('src/features/admin/InternalAdmin.tsx'), /<PlatformAiAgents \/>/)
   const migration = migrationSection(read('database/migrations.sql'), 44)
   assert.match(migration, /create table if not exists public\.platform_ai_agents/)
   assert.ok(Number(/(\d+) as schema_version/.exec(read('database/schema.sql'))?.[1]) >= 44)
+})
+
+test('Test: uses the form (or the saved key), never saves, and says plainly why it failed', async () => {
+  const db = memoryDb({ organizations: accounts })
+  const ai = createAiAgentManager(db)
+  const calls: any[] = []
+  const answer = async (secret: string, config: any) => {
+    calls.push({ secret, config })
+    return 'OK'
+  }
+  await assert.rejects(ai.test('document', {}, answer), /Enter an API key/)
+  const typed = await ai.test('document', { secret: key, config: { provider: 'openai', model: 'gpt-6.2-sol' } }, answer)
+  assert.equal(typed.ok, true)
+  assert.match(typed.message, /Connected: gpt-6.2-sol replied/)
+  assert.equal(db.tables.get('platform_ai_agents')!.length, 0, 'testing saves nothing')
+
+  await ai.save('document', { secret: key, config: { provider: 'gemini', model: 'gemini-3.8-flash' } })
+  await ai.test('document', {}, answer)
+  assert.deepEqual(calls.at(-1), { secret: key, config: { provider: 'gemini', model: 'gemini-3.8-flash' } })
+  await assert.rejects(
+    ai.test('document', { config: { provider: 'anthropic', model: 'claude-sonnet-5-5' } }, answer),
+    /Enter that provider’s key/,
+  )
+
+  const fail = (error: any) => async () => {
+    throw error
+  }
+  const rejected = await ai.test(
+    'document',
+    {},
+    fail(Object.assign(new Error(`401 Incorrect API key ${key}`), { status: 401 })),
+  )
+  assert.equal(rejected.ok, false)
+  assert.match(rejected.message, /key was rejected/)
+  assert.ok(!rejected.message.includes(key), 'the key is never shown')
+  assert.match(aiTestError(new Error('Claude request failed (404).'), key, 'claude-x'), /“claude-x” was not found/)
+  assert.match(aiTestError({ status: 429, message: 'quota' }, key, 'm'), /quota or rate limits/)
+  assert.match(aiTestError(new Error('The operation was aborted due to timeout'), key, 'm'), /could not be reached/)
 })
