@@ -20,7 +20,8 @@ Released with pull request #110.
 - **Higher limits:** 300 requirements and 200 open questions per FSD (were 120 and 100).
 - **Calculations in tables are read.** The review was told to treat table figures as sample data and never derive a calculation from rows, and tables lost their shape on the way in. Now:
   - The AI extracts a calculation the source states (a formula, a "computed as" column or note, or a computation table of inputs, rates and results), with its inputs, operation, rounding and conditions, and checks it against the example rows. When only sample values suggest a formula, it proposes it as a question to confirm, citing the rows, instead of skipping it or making it a requirement.
-  - **PDF**: each line is rebuilt from where its text sits, so a table row keeps its columns apart ("Gross Sales | 1,000 | VAT | 120") instead of running together.
+  - **PDF**: text keeps the PDF's own order, so a table cell that wraps over several lines stays whole (a formula split over two lines is read, and quoted, as one), and pieces of one line that sit far apart are joined with " | ", so a row's columns stay apart ("FR-008 | The POS shall apply … | Must").
+  - Quotes may cross a line, a table cell or a page break (with "..."), and a word hyphenated at a line end ("Per-" / "Threshold") matches as one word. Checked against the GABC Minimum Purchase GWP BRD: every requirement, formula, worked scenario and acceptance criterion is read and quotable.
   - **Word**: tables get a header rule after their first row, and calculated fields keep their formula beside the result ("[formula: =SUM(ABOVE)] 880").
   - **Excel (.xlsx/.xlsm) can now be uploaded** as a source (FSD, BRD and test case creation): every sheet as a table, with each formula beside its value ("880 [= B2-C2]"), shared formulas shown as "like C2", hidden sheets marked.
   - Quotes may span table cells: the "|" between cells and header rules count as spaces when matching.

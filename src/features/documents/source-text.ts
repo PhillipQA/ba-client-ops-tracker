@@ -40,42 +40,36 @@ export function wordText(node: Node): string {
   return content
 }
 
-type PdfTextItem = { str?: string; transform?: number[]; width?: number; height?: number }
+type PdfTextItem = { str?: string; transform?: number[]; width?: number; height?: number; hasEOL?: boolean }
 
 /**
- * A PDF page's selectable text, line by line from the top, rebuilt from where each piece sits. Pieces on one line
- * that are far apart (a table's columns) are joined with " | ", so a row keeps its cells apart instead of running
- * together ("Gross Sales | 1,000 | VAT | 120"); pieces close together are joined with a space.
+ * A PDF page's selectable text, in the order the PDF holds it. That order keeps each table cell's text together, even
+ * when it wraps over several lines (rebuilding lines by position would interleave a wrapped cell with its row's other
+ * cells). Pieces on one line that are far apart (a table's columns) are joined with " | ", so a row's cells stay
+ * apart ("Gross Sales | 1,000 | VAT | 120"); close pieces with a space, or nothing inside a word; a new line starts
+ * where the text moves to another line.
  */
 export function pdfPageText(items: readonly unknown[]): string {
-  const pieces = (items as PdfTextItem[])
-    .filter(item => typeof item?.str === 'string' && item.str.trim() && Array.isArray(item.transform))
-    .map(item => {
-      const [, , , , x = 0, y = 0] = item.transform as number[]
-      const size = Math.abs(item.height || 0) || Math.abs((item.transform as number[])[3] || 0) || 10
-      const spaced = { before: /^\s/.test(item.str!), after: /\s$/.test(item.str!) }
-      return { text: item.str!.trim(), x, y, end: x + Math.max(0, item.width || 0), size, spaced }
-    })
-  const lines: { y: number; size: number; pieces: typeof pieces }[] = []
-  for (const piece of [...pieces].sort((a, b) => b.y - a.y || a.x - b.x)) {
-    const line = lines.find(candidate => Math.abs(candidate.y - piece.y) <= Math.max(2, candidate.size * 0.45))
-    if (line) line.pieces.push(piece)
-    else lines.push({ y: piece.y, size: piece.size, pieces: [piece] })
+  let text = ''
+  let previous: { x: number; y: number; end: number; size: number; after: boolean; eol: boolean } | undefined
+  for (const item of items as PdfTextItem[]) {
+    if (typeof item?.str !== 'string' || !item.str.trim() || !Array.isArray(item.transform)) {
+      // A blank piece can still mark the end of a line.
+      if (previous && item?.hasEOL) previous.eol = true
+      continue
+    }
+    const [, , , d = 0, x = 0, y = 0] = item.transform
+    const size = Math.abs(item.height || 0) || Math.abs(d) || 10
+    const piece = item.str.trim()
+    if (!previous) text = piece
+    else {
+      const sameLine = !previous.eol && Math.abs(y - previous.y) <= Math.max(2, previous.size * 0.45)
+      const gap = x - previous.end
+      const space = gap > previous.size * 0.1 || previous.after || /^\s/.test(item.str)
+      const separator = !sameLine ? '\n' : gap > Math.max(12, previous.size * 1.5) ? ' | ' : space ? ' ' : ''
+      text += separator + piece
+    }
+    previous = { x, y, end: x + Math.max(0, item.width || 0), size, after: /\s$/.test(item.str), eol: !!item.hasEOL }
   }
-  return lines
-    .sort((a, b) => b.y - a.y)
-    .map(line => {
-      const sorted = line.pieces.sort((a, b) => a.x - b.x)
-      return sorted
-        .map((piece, i) => {
-          if (!i) return piece.text
-          const previous = sorted[i - 1]
-          const gap = piece.x - previous.end
-          // A piece's own trailing space is inside its width, so the next one starts right after it.
-          const space = gap > line.size * 0.1 || previous.spaced.after || piece.spaced.before
-          return (gap > Math.max(12, line.size * 1.5) ? ' | ' : space ? ' ' : '') + piece.text
-        })
-        .join('')
-    })
-    .join('\n')
+  return text
 }

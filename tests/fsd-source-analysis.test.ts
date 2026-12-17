@@ -135,6 +135,12 @@ test('one bad quote drops only its requirement; quotes match despite typography,
   assert.ok(review.gaps.some(gap => gap.includes('Weekly PDF export') && gap.includes('not found')))
   assert.ok(!quoteFound(brd.text, 'refunds above ₱6,000'), 'a changed number never matches')
   assert.ok(!quoteFound(brd.text, 'a ... b'), 'pieces too short to prove anything do not match')
+  const wrapped = 'At ₱10,000 net: Fixed Total Cap = 1 gift; Per-\nThreshold Quantity = 2 gifts.'
+  assert.ok(
+    quoteFound(wrapped, 'Fixed Total Cap = 1 gift; Per-Threshold Quantity = 2 gifts'),
+    'a hyphen line-wrap rejoins',
+  )
+  assert.ok(!quoteFound(wrapped, 'Fixed Total Cap = 2 gifts'))
 })
 
 test('a long source is split into parts with nothing lost, sent as plain text, and the reviews merged', () => {

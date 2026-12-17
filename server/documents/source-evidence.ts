@@ -6,11 +6,13 @@ export type SourceEvidence = { sourceId: string; quote: string }
  * Text as compared for quotes: the same characters in any case, whatever the whitespace, with typographic quotes,
  * apostrophes, dashes and the ellipsis read as their plain forms. A quote copied from a Word file ("don’t", "2–3")
  * still matches when the AI writes it plainly ("don't", "2-3"), but a changed word, number or negation never does.
- * Table cell separators ("|") and header rules ("---") count as spaces, so a quote across cells of a row matches.
+ * Table cell separators ("|") and header rules ("---") count as spaces, so a quote across cells of a row matches,
+ * and a word hyphenated across a line break ("Per-" / "Threshold") reads as one ("Per-Threshold").
  */
 export const normalizedEvidence = (text: string) =>
   text
     .normalize('NFKC')
+    .replace(/(\S)-[ \t]*\r?\n\s*(?=\S)/g, '$1-')
     .replace(/[\u2018\u2019\u201a\u201b\u2032`]/g, "'")
     .replace(/[\u201c\u201d\u201e\u201f\u2033]/g, '"')
     .replace(/[\u2010-\u2015\u2212]/g, '-')

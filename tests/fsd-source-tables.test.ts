@@ -9,34 +9,47 @@ import { columnNumber, xlsxText } from '../src/features/documents/spreadsheet-te
 const parse = (xml: string) => new new JSDOM('').window.DOMParser().parseFromString(xml, 'application/xml')
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
-test('a PDF line keeps its table columns apart, and ordinary words together', () => {
-  // y counts up from the bottom of the page; x across. Width covers the text (and any trailing space it carries).
-  const item = (str: string, x: number, y: number, width: number) => ({
+test('a PDF keeps a wrapped table cell whole, and the columns of a one-line row apart', () => {
+  // In the order the PDF holds them. y counts up from the bottom; width covers the text (and its trailing space).
+  const item = (str: string, x: number, y: number, width: number, hasEOL = false) => ({
     str,
     transform: [10, 0, 0, 10, x, y],
     width,
     height: 10,
+    hasEOL,
   })
   const text = pdfPageText([
-    item('Net', 300, 700, 20),
-    item('Gross Sales', 40, 700, 55),
-    item('VAT', 160, 700, 20),
-    item('1,000', 40, 685, 25),
-    item('120', 160, 685, 18),
-    item('880', 300, 685, 18),
-    item('Net is computed ', 40, 660, 80),
-    item('as Gross less VAT.', 120, 660, 90),
-    item('Spl', 40, 645, 15),
-    item('it', 55, 645, 8),
+    item('ID', 40, 720, 12),
+    item('Requirement', 100, 720, 60),
+    item('Priority', 500, 720, 40),
+    // FR-004: the ID and priority sit between the two lines of the wrapped requirement.
+    item('FR-004', 40, 694, 35),
+    item('The POS shall calculate base free-item entitlement as floor(qualifying net purchase amount /', 100, 700, 380),
+    item('qualifying threshold), where each full threshold earns one free item.', 100, 688, 300),
+    item('Must', 500, 694, 25),
+    item('FR-008', 40, 670, 35),
+    item('Applies a 100% discount ', 100, 670, 120),
+    item('only to allowed units.', 220, 670, 100),
+    item('Must', 500, 670, 25),
+    item('', 0, 0, 0, true),
+    item('Spl', 40, 650, 15),
+    item('it', 55, 650, 8),
   ])
   assert.deepEqual(text.split('\n'), [
-    'Gross Sales | VAT | Net',
-    '1,000 | 120 | 880',
-    'Net is computed as Gross less VAT.',
+    'ID | Requirement | Priority',
+    'FR-004',
+    'The POS shall calculate base free-item entitlement as floor(qualifying net purchase amount /',
+    'qualifying threshold), where each full threshold earns one free item.',
+    'Must',
+    'FR-008 | Applies a 100% discount only to allowed units. | Must',
     'Split',
   ])
   assert.equal(pdfPageText([]), '')
-  assert.ok(quoteFound(text, 'Gross Sales VAT Net'), 'a quote across cells still matches')
+  assert.ok(
+    quoteFound(text, 'floor(qualifying net purchase amount / qualifying threshold)'),
+    'a formula wrapped over two lines is quoted whole',
+  )
+  assert.ok(quoteFound(text, 'FR-008 Applies a 100% discount'), 'a quote across cells still matches')
 })
 
 test('a Word table keeps a header rule, and a calculated field keeps its formula', () => {
