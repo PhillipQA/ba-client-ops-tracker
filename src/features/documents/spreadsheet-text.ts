@@ -11,6 +11,15 @@ const browserParse: Parse = xml => new DOMParser().parseFromString(xml, 'applica
 
 const elements = (root: Document | Element, name: string) =>
   Array.from(root.getElementsByTagName('*')).filter(element => element.localName === name)
+const textOf = (element: Element) => element.textContent || ''
+const everyText = () => true
+/** The text of every <t> under `root` (that `keep` accepts), joined. */
+function joinedText(root: Document | Element, keep: (element: Element) => boolean = everyText) {
+  return elements(root, 't').filter(keep).map(textOf).join('')
+}
+/** Phonetic guides (rPh) repeat a shared string in another script; only the text itself counts. */
+const notPhonetic = (element: Element) => element.parentElement?.localName !== 'rPh'
+
 function child(parent: Element, name: string) {
   return Array.from(parent.children).find(element => element.localName === name)
 }
@@ -32,12 +41,7 @@ const cellText = (value: string) => value.replace(/\s+/g, ' ').replace(/\|/g, '/
 function cellValue(cell: Element, type: string, stored: string, shared: string[]) {
   if (type === 's') return shared[Number(stored)] ?? ''
   if (type === 'b') return stored === '1' ? 'TRUE' : 'FALSE'
-  if (type === 'inlineStr') {
-    const inline = child(cell, 'is') || cell
-    return elements(inline, 't')
-      .map(t => t.textContent || '')
-      .join('')
-  }
+  if (type === 'inlineStr') return joinedText(child(cell, 'is') || cell)
   return stored
 }
 
@@ -53,22 +57,15 @@ export function xlsxText(zip: PizZip, parse: Parse = browserParse): string {
   if (!workbook) throw new Error('invalid spreadsheet')
   const relations = new Map<string, string>()
   const rels = read('xl/_rels/workbook.xml.rels')
-  if (rels)
-    for (const relation of elements(rels, 'Relationship')) {
-      const target = attribute(relation, 'Target')
-      relations.set(attribute(relation, 'Id'), target.startsWith('/') ? target.slice(1) : `xl/${target}`)
-    }
+  for (const relation of rels ? elements(rels, 'Relationship') : []) {
+    const target = attribute(relation, 'Target')
+    relations.set(attribute(relation, 'Id'), target.startsWith('/') ? target.slice(1) : `xl/${target}`)
+  }
   const shared: string[] = []
   const strings = read('xl/sharedStrings.xml')
-  if (strings)
-    for (const item of elements(strings, 'si'))
-      // Phonetic guides (rPh) repeat the text in another script; only the text itself counts.
-      shared.push(
-        elements(item, 't')
-          .filter(t => t.parentElement?.localName !== 'rPh')
-          .map(t => t.textContent || '')
-          .join(''),
-      )
+  if (strings) {
+    for (const item of elements(strings, 'si')) shared.push(joinedText(item, notPhonetic))
+  }
 
   const out: string[] = []
   for (const sheet of elements(workbook, 'sheet')) {
@@ -114,9 +111,8 @@ export function xlsxText(zip: PizZip, parse: Parse = browserParse): string {
       continue
     }
     const width = lastColumn - firstColumn + 1
-    const lines = rows.map(
-      row => `| ${Array.from({ length: width }, (_, i) => row.cells.get(firstColumn + i) || '').join(' | ')} |`,
-    )
+    const columns = Array.from({ length: width }, (_, i) => firstColumn + i)
+    const lines = rows.map(row => `| ${columns.map(column => row.cells.get(column) || '').join(' | ')} |`)
     const rule = `| ${Array.from({ length: width }, () => '---').join(' | ')} |`
     out.push([`[Sheet: ${name}${hidden}]`, lines[0], rule, ...lines.slice(1)].join('\n'))
   }
