@@ -11,7 +11,9 @@ const browserParse: Parse = xml => new DOMParser().parseFromString(xml, 'applica
 
 const elements = (root: Document | Element, name: string) =>
   Array.from(root.getElementsByTagName('*')).filter(element => element.localName === name)
-const child = (parent: Element, name: string) => Array.from(parent.children).find(element => element.localName === name)
+function child(parent: Element, name: string) {
+  return Array.from(parent.children).find(element => element.localName === name)
+}
 /** An attribute whatever its prefix (r:id, x:r…). */
 const attribute = (element: Element, name: string) =>
   element.getAttribute(name) ??
@@ -25,6 +27,19 @@ export function columnNumber(ref: string) {
 }
 
 const cellText = (value: string) => value.replace(/\s+/g, ' ').replace(/\|/g, '/').trim()
+
+/** A cell's shown value by its type: a shared string, TRUE/FALSE, inline text, else its stored value. */
+function cellValue(cell: Element, type: string, stored: string, shared: string[]) {
+  if (type === 's') return shared[Number(stored)] ?? ''
+  if (type === 'b') return stored === '1' ? 'TRUE' : 'FALSE'
+  if (type === 'inlineStr') {
+    const inline = child(cell, 'is') || cell
+    return elements(inline, 't')
+      .map(t => t.textContent || '')
+      .join('')
+  }
+  return stored
+}
 
 export function xlsxText(zip: PizZip, parse: Parse = browserParse): string {
   const read = (path: string) => {
@@ -76,20 +91,7 @@ export function xlsxText(zip: PizZip, parse: Parse = browserParse): string {
       const cells = new Map<number, string>()
       for (const cell of Array.from(row.children).filter(element => element.localName === 'c')) {
         const ref = attribute(cell, 'r')
-        const type = attribute(cell, 't')
-        const v = child(cell, 'v')?.textContent ?? ''
-        let value =
-          type === 's'
-            ? (shared[Number(v)] ?? '')
-            : type === 'b'
-              ? v === '1'
-                ? 'TRUE'
-                : 'FALSE'
-              : type === 'inlineStr'
-                ? elements(child(cell, 'is') || cell, 't')
-                    .map(t => t.textContent || '')
-                    .join('')
-                : v
+        let value = cellValue(cell, attribute(cell, 't'), child(cell, 'v')?.textContent ?? '', shared)
         const formula = child(cell, 'f')
         if (formula) {
           const text = (formula.textContent || '').trim()
