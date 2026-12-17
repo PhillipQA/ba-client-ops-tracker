@@ -452,12 +452,12 @@ export default function BrdCreation({
               <label className="fsd-dropzone">
                 <Plus size={26} />
                 <strong>Add requirements, meeting notes, screenshots or supporting documents</strong>
-                <span>PDF, DOCX, TXT, MD, CSV, JSON, PNG, JPG, WEBP, BMP, TIF/TIFF · 10 MB each</span>
+                <span>PDF, DOCX, XLSX, TXT, MD, CSV, JSON, PNG, JPG, WEBP, BMP, TIF/TIFF · 10 MB each</span>
                 <input
                   ref={fileInput}
                   type="file"
                   multiple
-                  accept=".pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff"
+                  accept=".pdf,.docx,.xlsx,.xlsm,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff"
                   onChange={e => {
                     const files = Array.from(e.target.files || []) as File[]
                     e.target.value = ''
