@@ -1,9 +1,12 @@
 import { assertFsdGrounding, fsdInterpretationInstructions, interpretRequirements } from './fsd-grounding'
 import {
   groundingFromSourceAnalyses,
+  mergeSourceReviews,
   sourceAnalysisFingerprint,
   sourceAnalysisInstructions,
   sourceHasReadableText,
+  sourceReviewInput,
+  splitSourceText,
   validateSourceAnalysis,
   validateSourceAnalysisInput,
 } from './fsd-source-analysis'
@@ -352,24 +355,32 @@ export function registerFsdRoutes(
         gaps: ['Upload a clearer copy or correct the extracted text before generating.'],
       }
       if (sourceHasReadableText(source.text)) {
-        const output = await runTenantAi(
-          ai.secret,
-          ai.config,
-          sourceAnalysisInstructions(modules, features),
-          JSON.stringify({ source, selectedModules: modules, features }),
-          180000,
-          18000,
+        // A long source is read in parts, all at once, so every part is reviewed in full and fits its reply.
+        const parts = splitSourceText(source.text)
+        const instructions = sourceAnalysisInstructions(modules, features)
+        const reviews = await Promise.all(
+          parts.map(async (text, index) => {
+            const output = await runTenantAi(
+              ai.secret,
+              ai.config,
+              instructions,
+              sourceReviewInput(source, modules, features, { index, count: parts.length, text }),
+              180000,
+              18000,
+            )
+            try {
+              return parseAiJson(output)
+            } catch {
+              throw new IntegrationError(
+                `The AI returned a source review${parts.length > 1 ? ` for part ${index + 1} of ${parts.length}` : ''} that could not be read. Your source text is retained; retry analysis.`,
+                422,
+              )
+            }
+          }),
         )
-        try {
-          parsed = parseAiJson(output)
-        } catch {
-          throw new IntegrationError(
-            'The AI returned a source review that could not be read. Your source text is retained; retry analysis.',
-            422,
-          )
-        }
+        parsed = mergeSourceReviews(reviews)
       }
-      const review = validateSourceAnalysis(parsed, source, modules)
+      const review = validateSourceAnalysis(parsed, source, modules, true)
       res.json({
         ...review,
         fingerprint: sourceAnalysisFingerprint(source, modules, features),

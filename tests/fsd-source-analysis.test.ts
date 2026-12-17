@@ -4,9 +4,13 @@ import express from 'express'
 import { registerFsdRoutes } from '../server/documents/fsd-documents'
 import {
   groundingFromSourceAnalyses,
+  mergeSourceReviews,
   sourceAnalysisFingerprint,
+  sourceReviewInput,
+  splitSourceText,
   validateSourceAnalysis,
 } from '../server/documents/fsd-source-analysis'
+import { quoteFound } from '../server/documents/source-evidence'
 import {
   emptyFsdDraft,
   fsdSectionsForModules,
@@ -75,20 +79,99 @@ test('reading warnings remain visible and incomplete or unreadable content canno
       ),
     /no usable content/,
   )
-  assert.throws(
-    () =>
-      validateSourceAnalysis(
+  // An invented quote never enters the FSD: that requirement is left out and listed as a gap; the review is kept.
+  const inventedReview = {
+    ...reading(),
+    requirements: [
+      { ...reading().requirements[0], evidence: [{ sourceId: source.id, quote: 'Invented monthly limit' }] },
+    ],
+  }
+  const invented = validateSourceAnalysis(inventedReview, source, [...modules], true)
+  assert.equal(invented.requirements.length, 0)
+  assert.ok(invented.gaps.some(gap => /was left out: its quote was not found in the source/.test(gap)))
+  // A saved review is checked strictly when reused: a changed or forged requirement refuses the whole review.
+  assert.throws(() => validateSourceAnalysis(inventedReview, source, [...modules]), /excerpt not found/)
+})
+
+test('one bad quote drops only its requirement; quotes match despite typography, case and "..." gaps', () => {
+  const brd: FsdSource = {
+    ...source,
+    text: 'The supervisor’s approval is required for refunds above ₱5,000 – not below.\n\nReports export to Excel daily.',
+  }
+  const review = validateSourceAnalysis(
+    {
+      ...reading(brd),
+      requirements: [
         {
-          ...reading(),
-          requirements: [
-            { ...reading().requirements[0], evidence: [{ sourceId: source.id, quote: 'Invented monthly limit' }] },
+          id: 'R1',
+          module: 'MMS Report',
+          requirement: 'Refunds above 5,000 need approval',
+          evidence: [
+            { sourceId: brd.id, quote: "the supervisor's approval is required for refunds above ₱5,000 - not below" },
           ],
         },
-        source,
-        [...modules],
-      ),
-    /excerpt not found/,
+        {
+          id: 'R2',
+          module: 'MMS Report',
+          requirement: 'Daily Excel export',
+          evidence: [{ sourceId: brd.id, quote: 'Reports export ... daily' }],
+        },
+        {
+          id: 'R3',
+          module: 'MMS Report',
+          requirement: 'Weekly PDF export',
+          evidence: [{ sourceId: brd.id, quote: 'Reports export to PDF weekly' }],
+        },
+      ],
+    },
+    brd,
+    [...modules],
+    true,
   )
+  assert.deepEqual(
+    review.requirements.map(r => r.id),
+    ['R1', 'R2'],
+  )
+  assert.ok(review.gaps.some(gap => gap.includes('Weekly PDF export') && gap.includes('not found')))
+  assert.ok(!quoteFound(brd.text, 'refunds above ₱6,000'), 'a changed number never matches')
+  assert.ok(!quoteFound(brd.text, 'a ... b'), 'pieces too short to prove anything do not match')
+  const wrapped = 'At ₱10,000 net: Fixed Total Cap = 1 gift; Per-\nThreshold Quantity = 2 gifts.'
+  assert.ok(
+    quoteFound(wrapped, 'Fixed Total Cap = 1 gift; Per-Threshold Quantity = 2 gifts'),
+    'a hyphen line-wrap rejoins',
+  )
+  assert.ok(!quoteFound(wrapped, 'Fixed Total Cap = 2 gifts'))
+})
+
+test('a long source is split into parts with nothing lost, sent as plain text, and the reviews merged', () => {
+  const paragraph = (n: number) => `Paragraph ${n}: ${'requirement text '.repeat(40)}`
+  const text = Array.from({ length: 120 }, (_, n) => paragraph(n)).join('\n\n')
+  const parts = splitSourceText(text, 24000)
+  assert.ok(parts.length > 1)
+  assert.equal(parts.join(''), text, 'the parts joined are the whole text')
+  assert.ok(parts.every(part => part.length <= 24000))
+  assert.ok(
+    parts.slice(1).every(part => part.startsWith('\n\nParagraph')),
+    'split at paragraph breaks',
+  )
+  assert.deepEqual(splitSourceText('short'), ['short'])
+
+  const input = sourceReviewInput(source, [...modules], undefined, { index: 1, count: 3, text: 'He said "yes".\nNext' })
+  assert.match(input, /part 2 of 3/)
+  assert.ok(input.includes('He said "yes".\nNext'), 'the text is not escaped as JSON')
+
+  const merged = mergeSourceReviews([
+    { readability: 'readable', summary: 'A', complete: true, requirements: [{ id: 'REQ-001' }], gaps: ['g1'] },
+    { readability: 'partial', summary: 'B', complete: true, requirements: [{ id: 'REQ-001' }], gaps: [] },
+  ])
+  assert.equal(merged.readability, 'partial')
+  assert.equal(merged.complete, true)
+  assert.deepEqual(
+    merged.requirements.map((r: any) => r.id),
+    ['P1-REQ-001', 'P2-REQ-001'],
+  )
+  assert.deepEqual(merged.gaps, ['Part 1 of 2: g1'])
+  assert.match(merged.summary, /Part 1 of 2: A Part 2 of 2: B/)
 })
 
 test('upload review works before details or presets; generation uses all reviewed sources and the latest preset', async () => {
@@ -155,7 +238,9 @@ test('upload review works before details or presets; generation uses all reviewe
     const first = await post('analyze-source', { source, modules })
     assert.equal(first.status, 200, JSON.stringify(first.body))
     assert.equal(wire.length, 1)
-    assert.equal(JSON.parse(wire[0].messages[0].content).source.text, source.text)
+    const sent = wire[0].messages[0].content
+    assert.ok(sent.includes(`<<<SOURCE TEXT\n${source.text}\nSOURCE TEXT>>>`), 'the source goes as plain text')
+    assert.match(sent, /Source id: SRC-001/)
     const secondSource: FsdSource = {
       ...source,
       id: 'SRC-002',

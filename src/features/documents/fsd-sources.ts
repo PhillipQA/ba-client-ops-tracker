@@ -1,24 +1,13 @@
 import PizZip from 'pizzip'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { pdfPageText, wordText } from './source-text'
+import { xlsxText } from './spreadsheet-text'
+
+export { pdfPageText, wordText }
 const LIMIT = 120000
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff'])
 export function isFsdImageFile(file: { name: string }) {
   return IMAGE_EXTENSIONS.has(file.name.split('.').pop()?.toLowerCase() || '')
-}
-
-/** Preserve paragraph, hard-break and table boundaries in Word source text. */
-export function wordText(node: Node): string {
-  if (node.nodeType !== 1) return ''
-  const element = node as Element,
-    name = element.localName
-  if (name === 't') return element.textContent || ''
-  if (name === 'br' || name === 'cr') return '\n'
-  if (name === 'tab') return '\t'
-  const content = Array.from(node.childNodes).map(wordText).join('')
-  if (name === 'tc') return content.trim().replace(/\n/g, ' / ') + ' | '
-  if (name === 'tr') return '| ' + content.replace(/ \| $/, ' |') + '\n'
-  if (name === 'p' || name === 'tbl') return content + '\n'
-  return content
 }
 
 /** PDF images may contain the body even when headers/footers are selectable. */
@@ -131,6 +120,14 @@ export async function readFsdSource(file: File, progress: (message: string) => v
           '[Extraction warning: this Word document contains visuals. OCR text is included where supported; review image placement, charts and relationships in the original.]',
         )
       text = extracted.join('\n\n')
+    } else if (ext === 'xlsx' || ext === 'xlsm') {
+      progress(`Reading ${file.name}…`)
+      try {
+        text = xlsxText(new PizZip(await file.arrayBuffer()))
+      } catch {
+        throw new Error(`${file.name}: this Excel file could not be read. Save it again as .xlsx and retry.`)
+      }
+      check(text)
     } else if (ext === 'pdf') {
       const pdfjs = await import('pdfjs-dist').catch(() => {
         throw new Error(
@@ -157,10 +154,7 @@ export async function readFsdSource(file: File, progress: (message: string) => v
           try {
             const content = await page.getTextContent(),
               operators = await page.getOperatorList()
-            const embedded = content.items
-              .map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : ''))
-              .join('')
-              .trim()
+            const embedded = pdfPageText(content.items).trim()
             const hasImages = operators.fnArray.some(op => imageOps.has(op))
             let pageText = embedded
             if (pdfNeedsOcr(embedded, hasImages)) {
@@ -267,7 +261,7 @@ export async function readFsdSource(file: File, progress: (message: string) => v
       }
     } else
       throw new Error(
-        `${file.name}: use PDF, DOCX, TXT, MD, CSV, JSON or a supported image. Convert older DOC files to DOCX first.`,
+        `${file.name}: use PDF, DOCX, XLSX, TXT, MD, CSV, JSON or a supported image. Convert older DOC and XLS files to DOCX or XLSX first.`,
       )
     text = text
       .replace(/\r\n?/g, '\n')

@@ -11,6 +11,22 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### FSD creation: reads the whole source, and one bad quote no longer fails the review
+- **No database update.**
+- **Long sources are read in full.** A source (up to 120,000 characters) went to the AI in one request with an ~18,000-token reply, and every requirement carries exact quotes, so a long BRD's review ran out of room: later parts were left unreviewed or the reply came back cut off ("could not be read"). Sources over 24,000 characters are now reviewed in parts (at paragraph breaks, nothing dropped), all parts at once, and the reviews are merged; the summary says what each part established.
+- **One bad quote no longer throws away the review.** If one requirement's quote was not found in the source (or it had the wrong module), the whole review failed. Now only that requirement is left out, and a gap says which one and why, so you can add it by hand. Saved reviews are still checked strictly when an FSD is generated, so a changed or forged requirement is refused.
+- **Quotes match the way people copy text.** Curly vs straight quotes and apostrophes, en/em dashes, bullets, extra spaces and capital letters no longer break a match, and a quote may skip words with "...". A changed word, number or negation still never matches.
+- **Plain text to the AI.** The source is sent as plain text with its id, type and mapping, not escaped inside JSON, so quotes copy cleanly.
+- **Higher limits:** 300 requirements and 200 open questions per FSD (were 120 and 100).
+- **Calculations in tables are read.** The review was told to treat table figures as sample data and never derive a calculation from rows, and tables lost their shape on the way in. Now:
+  - The AI extracts a calculation the source states (a formula, a "computed as" column or note, or a computation table of inputs, rates and results), with its inputs, operation, rounding and conditions, and checks it against the example rows. When only sample values suggest a formula, it proposes it as a question to confirm, citing the rows, instead of skipping it or making it a requirement.
+  - **PDF**: text keeps the PDF's own order, so a table cell that wraps over several lines stays whole (a formula split over two lines is read, and quoted, as one), and pieces of one line that sit far apart are joined with " | ", so a row's columns stay apart ("FR-008 | The POS shall apply … | Must").
+  - Quotes may cross a line, a table cell or a page break (with "..."), and a word hyphenated at a line end ("Per-" / "Threshold") matches as one word. Checked against the GABC Minimum Purchase GWP BRD: every requirement, formula, worked scenario and acceptance criterion is read and quotable.
+  - **Word**: tables get a header rule after their first row, and calculated fields keep their formula beside the result ("[formula: =SUM(ABOVE)] 880").
+  - **Excel (.xlsx/.xlsm) can now be uploaded** as a source (FSD, BRD and test case creation): every sheet as a table, with each formula beside its value ("880 [= B2-C2]"), shared formulas shown as "like C2", hidden sheets marked.
+  - Quotes may span table cells: the "|" between cells and header rules count as spaces when matching.
+- Tests: PDF rows keep their columns, Word tables keep headers and field formulas, Excel sheets keep formulas (including shared ones); splitting keeps every character, merged reviews keep each part's requirements and gaps, a bad quote drops only its requirement, typography-insensitive matching never accepts a changed number, saved reviews stay strict.
+
 ### Fix: Send my time stopped at the first refused project; Seeds sync gave up on one slow read
 - **No database update.**
 - **Send my time** stopped after the first entry Seeds refused with "Seeds did not allow it", treating it like a rejected sign-in, so the rest were never tried ("0 sent, 1 not" out of 10). Now only a rejected sign-in, or the app missing time-entry permission, stops the run. When Seeds refuses one project ("Project is not accessible"), that project's other entries get the same reason without asking Seeds again, and every other project's time is still sent.
