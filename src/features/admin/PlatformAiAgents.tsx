@@ -1,7 +1,7 @@
 /**
  * Internal Admin › AI: the key, provider and model of each AI agent (BA Assistant, Document Agent), used by every
- * account whose AI module is on. Accounts no longer hold AI keys. There is no connection test: a wrong key shows up
- * as an error the first time someone uses AI.
+ * account whose AI module is on. Accounts no longer hold AI keys. Test sends one tiny request with what is in the
+ * form (a key not yet saved, another provider or model; else the saved key) and shows whether it works, without saving.
  */
 import { useEffect, useState } from 'react'
 import { settingsRequest } from '../settings/settingsRequest'
@@ -34,6 +34,8 @@ function AgentCard({ value, refresh }: { value: PlatformAgent; refresh: () => Pr
   const [provider, setProvider] = useState<AiProvider>(value.config.provider)
   const [model, setModel] = useState(value.config.model)
   const [message, setMessage] = useState('')
+  const [tested, setTested] = useState<{ ok: boolean; message: string } | null>(null)
+  const [testing, setTesting] = useState(false)
   const [busy, setBusy] = useState(false)
   const providerChanged = value.configured && provider !== value.config.provider
   useEffect(() => {
@@ -42,6 +44,27 @@ function AgentCard({ value, refresh }: { value: PlatformAgent; refresh: () => Pr
     setModel(value.config.model)
     setSecret('')
   }, [value])
+  // A result is for the form as it was when tested.
+  useEffect(() => setTested(null), [secret, provider, model])
+
+  const testConnection = async () => {
+    setBusy(true)
+    setTesting(true)
+    setMessage('')
+    setTested(null)
+    try {
+      const result = await settingsRequest(`/api/internal-admin/ai-agents/${value.id}/test`, 'POST', {
+        ...(secret.trim() ? { secret } : {}),
+        config: { provider, model },
+      })
+      setTested({ ok: result.ok === true, message: String(result.message || '') })
+    } catch (e) {
+      setTested({ ok: false, message: e instanceof Error ? e.message : 'The test could not run.' })
+    } finally {
+      setBusy(false)
+      setTesting(false)
+    }
+  }
 
   const act = async (action: 'save' | 'remove') => {
     if (
@@ -125,6 +148,11 @@ function AgentCard({ value, refresh }: { value: PlatformAgent; refresh: () => Pr
           {message}
         </p>
       )}
+      {tested && (
+        <p role="status" className={`settings-message ai-agent-test ${tested.ok ? 'ok' : 'failed'}`}>
+          {tested.message}
+        </p>
+      )}
       <div className="integration-actions">
         <button
           type="button"
@@ -135,6 +163,15 @@ function AgentCard({ value, refresh }: { value: PlatformAgent; refresh: () => Pr
           onClick={() => void act('save')}
         >
           Save
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          disabled={busy || (!value.configured && !secret.trim()) || (providerChanged && !secret.trim())}
+          title="Send one tiny request with this provider, model and key. Nothing is saved."
+          onClick={() => void testConnection()}
+        >
+          {testing ? 'Testing…' : 'Test'}
         </button>
         <button
           type="button"
