@@ -11,6 +11,15 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### FSD creation: reads the whole source, and one bad quote no longer fails the review
+- **No database update.**
+- **Long sources are read in full.** A source (up to 120,000 characters) went to the AI in one request with an ~18,000-token reply, and every requirement carries exact quotes, so a long BRD's review ran out of room: later parts were left unreviewed or the reply came back cut off ("could not be read"). Sources over 24,000 characters are now reviewed in parts (at paragraph breaks, nothing dropped), all parts at once, and the reviews are merged; the summary says what each part established.
+- **One bad quote no longer throws away the review.** If one requirement's quote was not found in the source (or it had the wrong module), the whole review failed. Now only that requirement is left out, and a gap says which one and why, so you can add it by hand. Saved reviews are still checked strictly when an FSD is generated, so a changed or forged requirement is refused.
+- **Quotes match the way people copy text.** Curly vs straight quotes and apostrophes, en/em dashes, bullets, extra spaces and capital letters no longer break a match, and a quote may skip words with "...". A changed word, number or negation still never matches.
+- **Plain text to the AI.** The source is sent as plain text with its id, type and mapping, not escaped inside JSON, so quotes copy cleanly.
+- **Higher limits:** 300 requirements and 200 open questions per FSD (were 120 and 100).
+- Tests: splitting keeps every character, merged reviews keep each part's requirements and gaps, a bad quote drops only its requirement, typography-insensitive matching never accepts a changed number, saved reviews stay strict.
+
 ### Fix: Send my time stopped at the first refused project; Seeds sync gave up on one slow read
 - **No database update.**
 - **Send my time** stopped after the first entry Seeds refused with "Seeds did not allow it", treating it like a rejected sign-in, so the rest were never tried ("0 sent, 1 not" out of 10). Now only a rejected sign-in, or the app missing time-entry permission, stops the run. When Seeds refuses one project ("Project is not accessible"), that project's other entries get the same reason without asking Seeds again, and every other project's time is still sent.
