@@ -135,11 +135,37 @@ test('sparse previews retain selected template sections and never reintroduce un
     expected.map(([id]) => id),
   )
   assert.ok(result.sections.every((s: any) => /^TBD/.test(s.blocks[0].text)))
-  assert.throws(() => completeAvailableSections({ sections: [{ id: 'pos' }] }, expected), /unchecked section/)
-  assert.throws(
-    () => completeAvailableSections({ sections: [{ id: 'summary' }, { id: 'summary' }] }, expected),
-    /duplicate/,
+  // Small slips are fixed, not failed: an unchecked section is left out, a section written twice is joined.
+  const unchecked = completeAvailableSections({ sections: [{ id: 'pos', blocks: [] }] }, expected)
+  assert.ok(!unchecked.sections.some((s: any) => s.id === 'pos'))
+  const twice = completeAvailableSections(
+    {
+      sections: [
+        { id: 'summary', blocks: [{ type: 'paragraph', text: 'A', requirementIds: [] }] },
+        { id: 'summary', blocks: [{ type: 'paragraph', text: 'B', requirementIds: [] }] },
+      ],
+    },
+    expected,
   )
+  assert.deepEqual(
+    twice.sections.find((s: any) => s.id === 'summary').blocks.map((b: any) => b.text),
+    ['A', 'B'],
+  )
+  const uneven = completeAvailableSections(
+    {
+      sections: [
+        {
+          id: 'summary',
+          blocks: [{ type: 'table', headers: ['A', 'B'], rows: [['1'], ['1', '2', '3']], requirementIds: [] }],
+        },
+      ],
+    },
+    expected,
+  )
+  assert.deepEqual(uneven.sections.find((s: any) => s.id === 'summary').blocks[0].rows, [
+    ['1', ''],
+    ['1', '2 / 3'],
+  ])
 })
 
 test('partly specified module and acceptance notes gain template tables with only TBD values', () => {
@@ -337,9 +363,13 @@ test('TBD-only preview from sparse readable input downloads while basic fields s
     forged.sections.find((s: any) => s.id === 'functional').blocks = [
       { type: 'paragraph', text: 'The system automatically emails reports.', requirementIds: [] },
     ]
-    const rejected = await post('generate', { ...d, preview: forged, reviewed: true })
-    assert.equal(rejected.status, 422)
-    assert.match(rejected.body.error, /unsupported content/)
+    // Content not linked to any requirement is not a source fact: it is kept as a labelled proposal to confirm.
+    const proposed = await post('generate', { ...d, preview: forged, reviewed: true })
+    assert.equal(proposed.status, 200, JSON.stringify(proposed.body))
+    assert.match(
+      new PizZip(Buffer.from(proposed.body.fileData, 'base64')).file('word/document.xml')!.asText(),
+      /Proposed — needs confirmation: The system automatically emails reports\./,
+    )
   }, {})
 })
 
