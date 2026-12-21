@@ -313,7 +313,7 @@ test('multiple custom features flow through source review, preview and Word expo
   })
 })
 
-test('normal preview supports named feature tables and rejects cross-feature evidence', async () => {
+test('normal preview supports named feature tables and a requirement shared across features', async () => {
   await harness(async (post, setReply) => {
     const d = { ...draft(), allowIncomplete: false }
     const blocks = fsdSectionsForModules(modules, features).map(([id, title]) => ({
@@ -337,8 +337,7 @@ test('normal preview supports named feature tables and rejects cross-feature evi
     wrong.sections
       .find((s: any) => s.id === 'feature-002')
       .blocks.unshift({ type: 'paragraph', text: source.text, requirementIds: ['REQ-001'] })
-    const rejected = await post('generate', { ...d, preview: wrong, reviewed: true })
-    assert.equal(rejected.status, 422)
-    assert.match(rejected.body.error, /another module/)
+    const shared = await post('generate', { ...d, preview: wrong, reviewed: true })
+    assert.equal(shared.status, 200, JSON.stringify(shared.body))
   })
 })

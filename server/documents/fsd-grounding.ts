@@ -2,6 +2,7 @@ import {
   FSD_MODULES,
   fsdModuleSection,
   isCustomFsdFeature,
+  type FsdBlock,
   type FsdFeature,
   type FsdModule,
   type FsdPreview,
@@ -111,7 +112,6 @@ export function interpretRequirements(
           )
       }
       if (raw.module !== 'General' && !modules.includes(raw.module)) continue
-      rejectExcludedMentions(raw.requirement + '\n' + evidence.map(e => e.quote).join('\n'), modules)
       requirements.push({ id: raw.id, requirement: raw.requirement.trim(), module: raw.module, evidence })
     } catch (error) {
       if (!options.lenient || !(error instanceof IntegrationError)) throw error
@@ -141,42 +141,58 @@ export function interpretRequirements(
   return { requirements, gaps }
 }
 
+export const PROPOSED_PREFIX = 'Proposed — needs confirmation:'
+const PROPOSED_HEADING = '(Proposed)'
+const isProposed = (block: FsdBlock) =>
+  block.type === 'paragraph'
+    ? /^\s*(proposed|assumption)\b/i.test(block.text)
+    : String(block.headers[0] || '').startsWith(PROPOSED_HEADING)
+
+/**
+ * Checks the preview against the requirement map. A block with no known requirement link is not a source fact:
+ * instead of failing the preview, it is labelled a proposal ("Proposed — needs confirmation:", or "(Proposed)" on a
+ * table's first heading) and listed as a question to confirm, so nothing unsupported reads as stated. Links to
+ * requirements of another feature, and mentions of unchecked modules as context, are allowed. Section sources are
+ * then derived from the links.
+ */
 export function assertFsdGrounding(
   preview: Pick<FsdPreview, 'sections' | 'gaps' | 'conflicts'>,
   requirements: FsdRequirement[],
-  modules: FsdModule[],
-  allowIncomplete = false,
+  _modules: FsdModule[],
+  _allowIncomplete = false,
   features?: FsdFeature[],
 ) {
   const byId = new Map(requirements.map(r => [r.id, r]))
+  const proposals: string[] = []
   for (const section of preview.sections) {
     if (['history', 'acknowledgement', 'references'].includes(section.id)) continue
     for (const block of section.blocks) {
       const content = block.type === 'paragraph' ? block.text : [...block.headers, ...block.rows.flat()].join('\n')
-      rejectExcludedMentions(content, modules)
       if (block.type === 'paragraph' && /^TBD\b/i.test(content)) continue
       if (
-        (allowIncomplete || features) &&
         block.type === 'table' &&
         block.rows.length &&
-        block.rows.every(row => row.length && row.every(cell => /^TBD\b/i.test(cell)))
+        block.rows.every(row => row.every(cell => /^TBD\b/i.test(cell)))
       )
         continue
       if (features && pendingFeatureMetadataTable(block, section, features)) continue
-      const refs = block.requirementIds || []
-      if (!refs.length || refs.some(id => !byId.has(id)))
-        throw new IntegrationError(
-          `${section.title} has unsupported content or unknown requirement links. Regenerate the preview.`,
-          422,
-        )
-      const sectionModule = modules.find(m => fsdModuleSection(m) === section.id)
-      if (sectionModule && refs.some(id => !['General', sectionModule].includes(byId.get(id)!.module)))
-        throw new IntegrationError(`${section.title} cites another module's requirements. Regenerate.`, 422)
+      // Links to requirements that do not exist are dropped; what is left decides whether this is a source fact.
+      block.requirementIds = (block.requirementIds || []).filter(id => byId.has(id))
+      if (block.requirementIds.length && !isProposed(block)) continue
+      if (!isProposed(block)) {
+        if (block.type === 'paragraph') block.text = `${PROPOSED_PREFIX} ${block.text}`
+        else block.headers[0] = `${PROPOSED_HEADING} ${block.headers[0]}`
+      }
+      const body = block.type === 'paragraph' ? block.text.replace(/^\s*proposed[^:]*:\s*/i, '') : content
+      const said = body.replace(/\s+/g, ' ').slice(0, 180)
+      proposals.push(
+        `${section.title.replace(/^[\d.]+\s*/, '')}: confirm the proposed content (not stated in the sources) — “${said}”`,
+      )
     }
     const cited = section.blocks
       .flatMap(b => b.requirementIds || [])
       .flatMap(id => byId.get(id)?.evidence.map(e => e.sourceId) || [])
     section.sourceIds = [...new Set(cited)]
   }
-  rejectExcludedMentions([...preview.gaps, ...preview.conflicts].join('\n'), modules)
+  preview.gaps = [...new Set([...preview.gaps, ...proposals])].slice(0, MAX_FSD_GAPS)
 }

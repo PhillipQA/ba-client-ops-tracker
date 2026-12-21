@@ -11,6 +11,15 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### FSD creation: less strict, still grounded
+- **No database update.**
+- **Small slips are fixed, not failed.** A missing process row or technical table, a table row with too many or too few cells, a missing section or acceptance table, a section written twice, or one the AI should not have written no longer sends you back to "Regenerate the preview": rows are fitted, sections joined or left out, and anything missing is filled with TBD.
+- **The AI may propose ordinary behavior.** Where the sources imply but do not state it (validation, required fields, error and empty-state messages, cancel or retry, edge cases, permissions), the AI may add it as a proposal. Proposals are labelled "Proposed — needs confirmation:" (or "(Proposed)" on a table's first heading), highlighted in the preview and listed under open questions. Content with no requirement link is labelled the same way instead of failing the preview, so nothing unsupported reads as a stated fact. Client-specific facts (amounts, rates, thresholds, dates, names, codes, endpoints, field lengths, business rules) are never proposed; they stay TBD.
+- **Other modules may be mentioned** where the selected features hand off to or depend on them ("the total is sent to POS"); their sections are still not written. A feature section may cite a requirement shared with another feature.
+- **Generate with 80% of the details.** The page now shows how much of what the FSD needs was found (sources reviewed with requirements, and selected features with requirements). At 80% or more, **Generate AI preview** works even when a source is only partly readable (for example a signed BRD whose signature images can't be read): verified parts are used and the rest is marked TBD. Below 80%, Generate anyway is still there.
+- Still strict: facts come only from your sources (each with a found quote), a saved review that was changed is refused, and the FSD never claims approval or signatures.
+- Tests: proposals labelled once and listed, unknown links dropped, other-module links allowed, slips repaired, the 80% score.
+
 ### Internal Admin › AI: Test button
 - **No database update.**
 - Each AI agent card (BA Assistant, Document Agent) has a **Test** button again (removed in November when the keys moved here). It sends one tiny request with what is in the form: a key not yet saved, another provider or model, or else the saved key. Nothing is saved.

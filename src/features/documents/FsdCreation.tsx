@@ -29,7 +29,7 @@ import './fsd.css'
 import DocumentProcessingPanel from './DocumentProcessingPanel'
 import FsdCoverage from './FsdCoverage'
 import FsdReadinessChecklist from './FsdReadinessChecklist'
-import { fsdReadiness } from './fsd-readiness'
+import { FSD_ENOUGH_DETAILS, fsdDetailCoverage, fsdReadiness } from './fsd-readiness'
 import type { FsdGenerationMode } from './fsd-model'
 import { migrateFsdFeatures } from './fsd-features'
 import FsdFeatureFields from './FsdFeatureFields'
@@ -233,6 +233,7 @@ export default function FsdCreation({
   const includedSources = draft.sources.filter(s => sourceIncluded(s))
   const pendingSources = includedSources.filter(s => !s.analysis || s.analysisError)
   const readiness = fsdReadiness(draft.sources, draft.modules, draft.features, draft.uploadFailures)
+  const details = fsdDetailCoverage(draft.sources, draft.modules, draft.features, draft.uploadFailures)
   const standardSourceProblems =
     Boolean(draft.uploadFailures?.length) ||
     includedSources.some(
@@ -1059,16 +1060,20 @@ export default function FsdCreation({
               <FsdReadinessChecklist issues={readiness} preview={stale ? null : draft.preview} />
               <button
                 className="primary fsd-primary"
-                disabled={Boolean(previewPrerequisites.length) || standardSourceProblems}
-                onClick={() => void generatePreview()}
+                disabled={Boolean(previewPrerequisites.length) || (standardSourceProblems && !details.enough)}
+                // With enough details found, partial sources no longer block: their verified parts are used and
+                // what is missing is marked TBD.
+                onClick={() => void generatePreview(standardSourceProblems ? 'available' : 'standard')}
               >
                 <Sparkles size={16} />
                 {draft.preview ? 'Regenerate AI preview' : 'Generate AI preview'}
+                {standardSourceProblems && details.enough ? ` · ${details.percent}% of details` : ''}
               </button>
               {standardSourceProblems && (
                 <small>
-                  Some uploads or reviews are unavailable, partial, or contain no supported requirements. Correct the
-                  sources, or use Generate anyway below.
+                  {details.enough
+                    ? `${details.percent}% of the details were found, enough to generate. Unclear parts of sources are skipped and anything missing is marked TBD in the preview.`
+                    : `Only ${details.percent}% of the details were found; ${FSD_ENOUGH_DETAILS}% is needed. Correct the sources marked below, or use Generate anyway.`}
                 </small>
               )}
               <button
@@ -1238,12 +1243,18 @@ export default function FsdCreation({
                         onChange={e => editBlock(si, bi, 0, 0, e.target.value)}
                       />
                     ) : (
-                      <p className="fsd-preserve" key={bi}>
+                      <p
+                        className={`fsd-preserve${/^\s*(proposed|assumption)\b/i.test(block.text) ? ' fsd-proposed' : ''}`}
+                        key={bi}
+                      >
                         {block.text}
                       </p>
                     )
                   ) : (
-                    <div className="fsd-table-scroll" key={bi}>
+                    <div
+                      className={`fsd-table-scroll${String(block.headers[0] || '').startsWith('(Proposed)') ? ' fsd-proposed' : ''}`}
+                      key={bi}
+                    >
                       <table>
                         <thead>
                           <tr>

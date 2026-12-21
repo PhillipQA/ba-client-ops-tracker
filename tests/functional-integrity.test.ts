@@ -138,37 +138,16 @@ test('FSD interpretation filters excluded requirements and verifies excerpts and
   }
   assert.doesNotThrow(() => assertFsdGrounding(preview, result.requirements, ['MMS Report']))
   assert.deepEqual(preview.sections[0].sourceIds, ['s'])
-  assert.throws(
-    () =>
-      assertFsdGrounding(
-        {
-          ...preview,
-          sections: [
-            {
-              ...preview.sections[0],
-              blocks: [{ type: 'paragraph', text: 'POS refunds work offline.', requirementIds: ['R1'] }],
-            },
-          ],
-        },
-        result.requirements,
-        ['MMS Report'],
-      ),
-    /excluded/,
-  )
-  assert.throws(
-    () =>
-      assertFsdGrounding(
-        {
-          ...preview,
-          sections: [
-            { ...preview.sections[0], blocks: [{ type: 'paragraph', text: 'Invented facts', requirementIds: [] }] },
-          ],
-        },
-        result.requirements,
-        ['MMS Report'],
-      ),
-    /unsupported/,
-  )
+  // Naming an unchecked module is allowed context; content with no requirement link becomes a labelled proposal.
+  const mentions: any = structuredClone(preview)
+  mentions.sections[0].blocks = [
+    { type: 'paragraph', text: 'The stock total is shown before POS checkout.', requirementIds: ['R1'] },
+    { type: 'paragraph', text: 'Invented facts', requirementIds: [] },
+  ]
+  assert.doesNotThrow(() => assertFsdGrounding(mentions, result.requirements, ['MMS Report']))
+  assert.equal(mentions.sections[0].blocks[0].text, 'The stock total is shown before POS checkout.')
+  assert.equal(mentions.sections[0].blocks[1].text, 'Proposed — needs confirmation: Invented facts')
+  assert.equal(mentions.gaps.length, 1)
 })
 test('assistant selects urgent older work, calculates full totals, uses names, and discloses partial context', () => {
   const items = Array.from({ length: 200 }, (_, i) => ({

@@ -717,3 +717,10 @@
 .fsd-warning :is(p, ul, li, strong, small, span) {
   color: inherit !important;
 }
+
+/* AI proposals (not stated in the sources): marked so the reader confirms or removes them. */
+.fsd-proposed {
+  border-left: 3px solid var(--k-warning, #d99a1c);
+  padding-left: 10px;
+  background: color-mix(in srgb, var(--k-warning, #d99a1c) 8%, transparent);
+}
