@@ -75,20 +75,56 @@ export function pendingFsdSection(id: FsdSectionId, title: string) {
 }
 
 /** Keep the chosen template structure even when a sparse model reply omits sections. */
+/** A table's rows made to fit its headers: short rows padded with blanks, extra cells kept in the last column. */
+function fitRows(headers: unknown[], rows: unknown[]) {
+  const valid = rows.filter(Array.isArray) as unknown[][]
+  return valid.map(row => {
+    const cells = row.map(cell => (cell == null ? '' : String(cell)))
+    if (cells.length > headers.length)
+      return [...cells.slice(0, headers.length - 1), cells.slice(headers.length - 1).join(' / ')]
+    return [...cells, ...Array(headers.length - cells.length).fill('')]
+  })
+}
+
+/**
+ * Fixes small slips in the AI's preview instead of failing it: sections it should not have written (unknown or
+ * unchecked) are left out, a section written twice is joined into one, a missing section becomes TBD, empty blocks
+ * are dropped, and table rows are fitted to their headers. Then every selected section gets the template's required
+ * tables, with TBD where the sources say nothing.
+ */
 export function completeAvailableSections(value: any, sections: readonly (readonly [FsdSectionId, string])[]) {
   if (!Array.isArray(value?.sections))
     throw new IntegrationError('The AI returned an invalid preview. Retry generation; your sources are retained.', 422)
-  const ids = value.sections.map((s: any) => s?.id)
-  if (new Set(ids).size !== ids.length || ids.some((id: any) => !sections.some(([expected]) => expected === id)))
-    throw new IntegrationError(
-      'The AI included a duplicate, unknown or unchecked section. Regenerate the preview.',
-      422,
+  const written = new Map<string, any>()
+  for (const section of value.sections) {
+    if (!section || !sections.some(([expected]) => expected === section.id)) continue
+    const blocks = (Array.isArray(section.blocks) ? section.blocks : [])
+      .filter((b: any) => b && (b.type === 'paragraph' ? String(b.text || '').trim() : b.type === 'table'))
+      .map((b: any) =>
+        b.type === 'table' && Array.isArray(b.headers) && Array.isArray(b.rows)
+          ? { ...b, rows: fitRows(b.headers, b.rows) }
+          : b,
+      )
+      .filter((b: any) => b.type !== 'table' || (Array.isArray(b.headers) && b.headers.length && b.rows?.length))
+    const earlier = written.get(section.id)
+    written.set(
+      section.id,
+      earlier
+        ? {
+            ...earlier,
+            blocks: [...earlier.blocks, ...blocks],
+            sourceIds: [...(earlier.sourceIds || []), ...(section.sourceIds || [])],
+          }
+        : { ...section, blocks },
     )
+  }
   return {
     ...value,
+    gaps: Array.isArray(value.gaps) ? value.gaps.slice(0, 200) : [],
+    conflicts: Array.isArray(value.conflicts) ? value.conflicts.slice(0, 200) : [],
     sections: sections.map(([id, title]) => {
-      const section = value.sections.find((s: any) => s.id === id)
-      if (!section) return pendingFsdSection(id, title)
+      const section = written.get(id)
+      if (!section || !section.blocks.length) return pendingFsdSection(id, title)
       // Structural tables can be supplied without guessing their missing values.
       if (!Array.isArray(section.blocks) || !section.blocks.length) return section
       const blocks = [...section.blocks]

@@ -178,3 +178,35 @@ export function fsdReadiness(
     sectionId: issue.id.startsWith('module-') ? issue.id.slice(7) : undefined,
   }))
 }
+
+/** At or above this share of details found, the preview can be generated; what is missing is marked TBD. */
+export const FSD_ENOUGH_DETAILS = 80
+
+/**
+ * How much of what this FSD needs has been found, as a share of points. Each included source counts one point:
+ * reviewed with requirements = 1, partly readable or partly reviewed but with requirements = 0.9 (its verified parts
+ * are used), unreadable, failed or with no requirements = 0. A failed upload counts as a source with 0. Each selected
+ * feature counts one point when at least one requirement belongs to it. Sources not reviewed yet are not counted.
+ */
+export function fsdDetailCoverage(
+  sources: FsdSource[],
+  modules: readonly FsdModule[],
+  features?: readonly FsdFeature[],
+  uploadFailures: readonly unknown[] = [],
+) {
+  const selected = new Set<string>(fsdSectionsForModules(modules, features).map(([id]) => id))
+  const reviewed = sources.filter(s => (!s.target || selected.has(s.target)) && (s.analysis || s.analysisError))
+  let found = 0
+  for (const source of reviewed) {
+    const review = source.analysis
+    if (source.analysisError || !review || review.readability === 'unreadable' || !review.requirements.length) continue
+    found += review.complete && review.readability === 'readable' ? 1 : 0.9
+  }
+  const facts = reviewed.flatMap(s =>
+    s.analysisError || s.analysis?.readability === 'unreadable' ? [] : s.analysis?.requirements || [],
+  )
+  const featuresFound = modules.filter(module => facts.some(r => r.module === module)).length
+  const total = reviewed.length + uploadFailures.length + modules.length
+  const percent = total ? Math.round(((found + featuresFound) / total) * 100) : 0
+  return { percent, enough: reviewed.length > 0 && percent >= FSD_ENOUGH_DETAILS }
+}

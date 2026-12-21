@@ -17,7 +17,6 @@ import {
   MAX_FSD_GAPS,
   MAX_FSD_REQUIREMENTS,
   MAX_REQUIREMENTS_PER_REVIEW,
-  rejectExcludedMentions,
 } from './fsd-grounding'
 import { validateFsdScope } from './fsd-scope'
 
@@ -88,7 +87,7 @@ When only sample values suggest a calculation (for example every row has Net equ
 For OCR from report screenshots, identify report titles, displayed fields, categories and clearly stated notes when their text is legible. Dashboard totals and figures in screenshots are sample data, not required thresholds or acceptance values unless the source says so; a calculation they suggest is proposed as a gap, as above. If a date filter, data source or transaction rule is missing, record it as a gap.
 A long source arrives in parts, one per request: review every line of the part you are given, from its first line to its last. Do not stop early, skip later passages or sample. Facts that continue from or into another part are kept as far as this part shows them. Set complete to false only if you could not review this whole part, or it needs more than ${MAX_REQUIREMENTS_PER_REVIEW} facts/requirements; explain why in gaps. Never silently drop content to fit a limit.
 Quote evidence exactly as it appears in the source text. To skip words inside one quote, use "..." between the copied pieces. Text that continues onto the next page has a page marker and the page's header and footer in between: quote the part before and the part after with "..." between them.
-Only interpret these software modules: ${JSON.stringify(modules)}. Hard-excluded modules: ${JSON.stringify(fsdExcludedModules(modules))}. Ignore passages that belong only to excluded modules; do not extract, summarize, mention or list them in any output field. General facts must apply independently of a software module. If explicit source.target maps to a module, honor that mapping.
+Only interpret these software modules: ${JSON.stringify(modules)}. Modules not in this document: ${JSON.stringify(fsdExcludedModules(modules))}. Do not extract requirements that belong only to them; naming them is fine where a selected module hands off to or depends on them. General facts must apply independently of a software module. If explicit source.target maps to a module, honor that mapping.
 This review is independent of a writing preset. Presets are applied later to all current sources together; they never create evidence.`
 }
 
@@ -234,7 +233,6 @@ export function validateSourceAnalysis(value: any, source: FsdSource, modules: F
       'This source has too many unresolved reading issues. Split it into smaller sources and analyze again.',
       422,
     )
-  rejectExcludedMentions([value.summary, ...normalizedGaps].join('\n'), modules)
   return {
     readability,
     summary: value.summary.trim(),
