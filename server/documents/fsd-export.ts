@@ -1,11 +1,12 @@
 import PizZip from 'pizzip'
 import {
-  isFsdFeatureSection,
+  FSD_GROUP_HEADINGS,
   FSD_NOTICE,
   fsdReference,
-  type FsdDetails,
-  type FsdPreview,
+  fsdSectionTitle,
   type FsdBlock,
+  type FsdDetails,
+  type FsdSection,
 } from '../../src/features/documents/fsd-model'
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -20,43 +21,46 @@ function run(value: string, bold = false, size?: number) {
 function p(value: string, style = '', pageBreak = false) {
   return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${pageBreak ? '<w:pageBreakBefore/>' : ''}<w:spacing w:after="140"/></w:pPr>${run(value)}</w:p>`
 }
+/** Columns that hold sentences get more room than codes, types and lengths. */
+const WIDE_COLUMN =
+  /(requirement|description|rule|result|specification|criteria|item|question|comment|interest|constraint|scenario)/i
+function columnWidths(headers: string[], process: boolean) {
+  const total = 9360
+  const n = headers.length
+  if (n === 2) return process ? [2500, 6860] : [3600, 5760]
+  if (n === 1) return [total]
+  // ID-like first columns stay narrow; the rest share the width, wider for longer headings.
+  const narrow = /\b(id|no\.?|code|ver(sion)?)$/i.test(headers[0]) ? 1100 : 0
+  const rest = headers.slice(narrow ? 1 : 0)
+  const weights = rest.map(h => (WIDE_COLUMN.test(h) ? 3 : 1.4))
+  const sum = weights.reduce((a, b) => a + b, 0)
+  const widths = weights.map(w => Math.floor(((total - narrow) * w) / sum))
+  return narrow ? [narrow, ...widths] : widths
+}
 function table(headers: string[], rows: string[][], process = false, plain = false) {
-  const widths =
-    headers.length === 2
-      ? process
-        ? [2500, 6860]
-        : [4680, 4680]
-      : headers.length === 6
-        ? [1800, 900, 1050, 950, 1450, 3210]
-        : headers.length === 5
-          ? [1800, 1100, 1100, 3800, 1560]
-          : headers.length === 4
-            ? [1100, 1600, 2200, 4460]
-            : headers.length === 3
-              ? [1100, 3800, 4460]
-              : headers.map(() => Math.floor(9360 / headers.length))
+  const widths = columnWidths(headers, process)
   const row = (cells: string[], heading = false) =>
-    `<w:tr>${heading ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${cells.map((cell, i) => `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/>${!plain && (heading || (process && i === 0)) ? '<w:shd w:fill="FCE5CD"/>' : ''}<w:vAlign w:val="top"/></w:tcPr><w:p><w:pPr><w:spacing w:before="40" w:after="60"/></w:pPr>${run(cell, heading, 20)}</w:p></w:tc>`).join('')}</w:tr>`
+    `<w:tr>${heading ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${cells.map((cell, i) => `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/>${!plain && (heading || (process && i === 0)) ? '<w:shd w:fill="FCE5CD"/>' : ''}<w:vAlign w:val="top"/></w:tcPr><w:p><w:pPr><w:spacing w:before="40" w:after="60"/></w:pPr>${run(cell, heading || (process && i === 0), 20)}</w:p></w:tc>`).join('')}</w:tr>`
   return `<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side => `<w:${side} w:val="${plain ? 'nil' : 'single'}" w:sz="4" w:color="888888"/>`).join('')}</w:tblBorders><w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid>${row(headers, true)}${rows.map(cells => row(cells)).join('')}</w:tbl>${p('')}`
 }
+function listItem(value: string, marker: string) {
+  return `<w:p><w:pPr><w:spacing w:after="80"/><w:ind w:left="540" w:hanging="360"/></w:pPr>${run(marker)}<w:r><w:tab/></w:r>${run(value)}</w:p>`
+}
 function block(b: FsdBlock) {
-  return b.type === 'table'
-    ? table(b.headers, b.rows, b.headers.length === 2)
-    : b.text
-        .split('\n\n')
-        .map(s => p(s, /^5\.[1-4]\.\d+[. ]/.test(s) && s.length < 150 ? 'Heading3' : ''))
-        .join('')
+  if (b.type === 'table')
+    return table(b.headers, b.rows, b.headers.length === 2 && /^field$/i.test(b.headers[0].trim()))
+  if (b.type === 'heading') return p(b.text, 'Heading3')
+  if (b.type === 'list')
+    return `${b.items.map((item, i) => listItem(item, b.ordered ? `${i + 1}.` : '•')).join('')}${p('')}`
+  return b.text
+    .split(/\n{2,}/)
+    .map(s => p(s))
+    .join('')
 }
 function drawing() {
   return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="1250000" cy="454545"/><wp:docPr id="1" name="iRipple logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="iRipple"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="logo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1250000" cy="454545"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
 }
-export function renderFsdDocx(
-  d: FsdDetails,
-  preview: Pick<FsdPreview, 'sections' | 'gaps' | 'conflicts'>,
-  logo: Buffer,
-  template?: Buffer,
-  inputCoverage: { name: string; status: string; reason: string }[] = [],
-) {
+export function renderFsdDocx(d: FsdDetails, sections: FsdSection[], logo: Buffer, template?: Buffer) {
   const reference = fsdReference(d)
   const sign = (name: string, title: string) =>
     `\n\n________________________  __________\n${name || 'Name'}                                      (Date)\n${title || 'Position'}`
@@ -78,37 +82,15 @@ export function renderFsdDocx(
   body += p('Table of Contents', 'Title', true)
   body +=
     '<w:p><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o &quot;1-3&quot; \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>'
-  body += preview.sections.map(s => p(s.title)).join('')
+  body += sections.map(s => p(fsdSectionTitle(s))).join('')
   body += '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
-  const firstSoftwareSectionId = preview.sections.find(section => isFsdFeatureSection(section.id))?.id
-  for (const section of preview.sections) {
-    if (section.id === 'summary') body += p('1. Introduction', 'Heading1', true)
-    if (section.id === firstSoftwareSectionId) body += p('5. Software Features', 'Heading1', true)
-    if (section.id === 'assumptions') body += p('VI. Assumptions and Limitations', 'Heading1', true)
-    const isSub =
-      isFsdFeatureSection(section.id) ||
-      ['summary', 'scope', 'audience', 'acceptance', 'assumptions', 'limitations'].includes(section.id)
-    body += p(
-      section.title,
-      isSub ? 'Heading2' : 'Heading1',
-      ['report', 'lynexus', 'pos'].includes(section.id) && section.blocks.some(b => b.type === 'table'),
-    )
+  sections.forEach((section, i) => {
+    const group = FSD_GROUP_HEADINGS[section.id]
+    if (group) body += p(group, 'Heading1', true)
+    const sub = section.number.includes('.')
+    body += p(fsdSectionTitle(section), sub ? 'Heading2' : 'Heading1', !group && !sub && i > 0)
     body += section.blocks.map(block).join('')
-  }
-  if (inputCoverage.length)
-    body +=
-      p('Input Coverage', 'Heading1', true) +
-      table(
-        ['Document / Source', 'Status', 'Details'],
-        inputCoverage.map(s => [s.name, s.status, s.reason]),
-      )
-  if (preview.gaps.length || preview.conflicts.length) {
-    body += p('Review Items — Pending Confirmation', 'Heading1', true)
-    if (preview.gaps.length)
-      body += p('Missing information', 'Heading2') + preview.gaps.map((v, i) => p(`${i + 1}. ${v}`)).join('')
-    if (preview.conflicts.length)
-      body += p('Conflicting sources', 'Heading2') + preview.conflicts.map((v, i) => p(`${i + 1}. ${v}`)).join('')
-  }
+  })
   if (template) {
     const zip = new PizZip(template)
     const documentFile = zip.file('word/document.xml')

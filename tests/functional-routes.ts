@@ -11,7 +11,7 @@ import { addEmails, emailSuggestions } from '../server/ai/assistant-emails'
 import { addTrackerDrafts, trackerSuggestions } from '../server/ai/assistant-drafts'
 import { workspaceVersion, mergeActivity, storedWorkspaceVersion } from '../server/services/workspace-version'
 import { runTenantAi } from '../server/ai/tenant-ai'
-import { emptyFsdDraft, fsdSectionsForModules } from '../src/features/documents/fsd-model'
+import { emptyFsdDraft } from '../src/features/documents/fsd-model'
 import { createWorkspaceGuard } from '../server/services/workspace-guard'
 import { sanitizeStateForClient } from '../server/services/client-state'
 import { applyWorkspaceChanges, changeConflict, isWorkspaceChanges } from '../src/shared/workspaceChanges'
@@ -41,7 +41,9 @@ globalThis.fetch = (async (input: any, options: any) => {
   if (!url.startsWith('https://')) return originalFetch(input, options)
   const body = JSON.parse(options.body)
   wire.push({ url, body })
-  const text = JSON.stringify(Array.isArray(modelReply) ? modelReply.shift() : modelReply)
+  const value = Array.isArray(modelReply) ? modelReply.shift() : modelReply
+  // Markdown replies (the FSD writer) are sent as they are; everything else is JSON.
+  const text = typeof value === 'string' ? value : JSON.stringify(value)
   const reply = url.includes('anthropic.com')
     ? { stop_reason: 'end_turn', content: [{ type: 'text', text }] }
     : url.endsWith('/responses')
@@ -191,81 +193,70 @@ try {
     /Stock is displayed/,
   )
   record('Valid edited test cases export to XLSX', { status: result.status })
+  // FSD: the shared sections, then one feature, then the Word file. The AI answers in Markdown.
   const draft = emptyFsdDraft()
   Object.assign(draft.details, { client: 'Fixture client', feature: 'Inventory', author: 'Reviewer' })
-  draft.modules = ['MMS Report']
-  draft.sources = [
-    { ...sources[0], target: '', text: 'MMS Report lists stock. POS offline refunds are handled separately.' },
-  ]
-  const mapped = {
-    requirements: [
-      {
-        id: 'R1',
-        module: 'MMS Report',
-        requirement: 'List stock',
-        evidence: [{ sourceId: 'SRC-001', quote: 'MMS Report lists stock.' }],
-      },
-      {
-        id: 'R2',
-        module: 'POS Feature',
-        requirement: 'Offline refunds',
-        evidence: [{ sourceId: 'SRC-001', quote: 'POS offline refunds are handled separately.' }],
-      },
-    ],
-    gaps: [],
+  const fsdInput = {
+    details: draft.details,
+    sources: [{ id: 'SRC-001', name: 'BRD', kind: 'BRD', text: 'The MMS report lists stock by branch.' }],
+    focus: 'Clear language.',
+    instructions: '',
+    featureNames: [],
   }
-  const fsd = () => ({
-    sections: fsdSectionsForModules(draft.modules).map(([id, title]) => ({
-      id,
-      title,
-      sourceIds: [],
-      blocks:
-        id === 'acceptance'
-          ? [
-              {
-                type: 'table',
-                headers: ['AC ID', 'Scenario', 'Expected result'],
-                rows: [['AC-1', 'View stock', 'Stock is displayed']],
-                requirementIds: ['R1'],
-              },
-            ]
-          : [
-              {
-                type: 'paragraph',
-                text: id === 'report' ? 'TBD — report fields require confirmation' : 'List stock',
-                requirementIds: ['R1'],
-              },
-            ],
-    })),
-    gaps: [],
-    conflicts: [],
-  })
-  const bad = fsd()
-  ;(bad.sections.find(s => s.id === 'functional')!.blocks[0] as any).text = 'POS must allow offline refunds.'
-  modelReply = [mapped, bad]
-  result = await post('/api/documents/fsd/preview', draft)
-  assert.equal(result.status, 422)
-  record('FSD rejects excluded behavior inside a core section', { status: result.status, error: result.body.error })
   wire = []
-  modelReply = [mapped, fsd()]
-  result = await post('/api/documents/fsd/preview', draft)
+  modelReply = [
+    [
+      '@@ summary',
+      'The report lists stock by branch [SRC-001].',
+      '@@ functional',
+      '| FR ID | Functional Requirement | Related BR | Source |',
+      '|---|---|---|---|',
+      '| FR-01 | The system shall list stock by branch. | BR-01 | SRC-001 |',
+      '@@ features',
+      '1. Stock report — lists stock by branch',
+      '@@ open-items',
+      '- [4. Functional Requirements] Which branches are included?',
+    ].join('\n'),
+  ]
+  result = await post('/api/documents/fsd/core', fsdInput)
   assert.equal(result.status, 200, JSON.stringify(result.body))
-  assert.equal(result.body.requirements.length, 1)
-  const writing = JSON.parse(wire[1].body.messages[0].content)
-  assert.equal(writing.sources, undefined)
-  assert.equal(writing.requirements.length, 1)
-  record('FSD writing receives filtered cited requirements only', {
-    requests: wire.length,
-    requirements: writing.requirements.length,
+  assert.equal(result.body.features[0].name, 'Stock report')
+  assert.equal(result.body.sections.find((s: any) => s.id === 'functional').blocks[0].rows[0][0], 'FR-01')
+  assert.match(result.body.sections.find((s: any) => s.id === 'scope').blocks[0].text, /^TBD/)
+  assert.match(wire[0].body.messages[0].content, /The MMS report lists stock by branch\./)
+  record('FSD core step reads whole sources and never fails on a missing section', {
+    sections: result.body.sections.length,
+    openItems: result.body.openItems.length,
   })
-  const preview = result.body
-  result = await post('/api/documents/fsd/generate', { ...draft, preview, reviewed: true })
+  const core = result.body
+  modelReply = [
+    [
+      '@@ feature',
+      '#### 5.1.1 Process Specification',
+      '| Field | Specification |',
+      '|---|---|',
+      '| PROCESS NAME | FC-F01 Stock report |',
+      '| PROCESS FLOW | 1. Open the report<br>2. Choose a branch |',
+      '@@ open-items',
+      '- Is the report exported to Excel?',
+    ].join('\n'),
+  ]
+  result = await post('/api/documents/fsd/feature', { ...fsdInput, plan: core.features, index: 0, functional: '' })
+  assert.equal(result.status, 200, JSON.stringify(result.body))
+  assert.equal(result.body.blocks[1].rows[1][1], '1. Open the report\n2. Choose a branch')
+  assert.equal(result.body.openItems[0].section, '5.1 Stock report')
+  record('FSD feature step returns its section and open items', { blocks: result.body.blocks.length })
+  const sections = [
+    { id: 'summary', number: '1.1', title: 'Executive Summary', blocks: core.sections[0].blocks },
+    { id: 'feature-1', number: '5.1', title: 'Stock report', blocks: result.body.blocks },
+  ]
+  result = await post('/api/documents/fsd/export', { details: draft.details, sections, fileName: 'FSD-Fixture' })
   assert.equal(result.status, 200, JSON.stringify(result.body))
   const word = new PizZip(Buffer.from(result.body.fileData, 'base64')).file('word/document.xml')!.asText()
-  assert.match(word, /Supporting excerpt/)
-  assert.match(word, /MMS Report lists stock/)
-  assert.ok(!word.includes('POS must allow offline refunds'))
-  record('Reviewed grounded FSD exports with evidence', { status: result.status })
+  assert.match(word, /The report lists stock by branch/)
+  assert.match(word, /PROCESS NAME/)
+  assert.equal(result.body.fileName, 'FSD-Fixture.docx')
+  record('FSD exports to Word', { status: result.status })
 
   // Server code is read from its modules; route handlers sit inside each module's register function.
   const serverFiles = [

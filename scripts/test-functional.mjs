@@ -11,10 +11,6 @@ const names = [
   'resolved, configured closed, waiting-on Done, parent tasks, today and future dates do not roll',
   'downtime catch-up advances to the current tenant day with a summarized comment',
   'tenant date uses Asia/Manila by default',
-  'unchecked FSD modules are omitted from the section schema',
-  'all software feature sections may be hard-excluded',
-  'selecting all modules preserves the complete FSD template section set',
-  'excluded module list is the inverse of the selected scope',
   'first reconciliation skips historical events but creates current due alerts once',
   'new assignment and rollover events notify the correct user and Admin without duplicates',
   'closed work is excluded from due and overdue alerts',
@@ -42,7 +38,6 @@ const pattern = '^(?:' + names.map(escapeRegExp).join('|') + ')$'
 const files = [
   'tests/dochub.test.ts',
   'tests/follow-up-rollover.test.ts',
-  'tests/fsd-scope.test.ts',
   'tests/notification-engine.test.ts',
   'tests/rtm-ai.test.ts',
   'tests/rtm.test.ts',
@@ -52,14 +47,7 @@ const files = [
 const commands = [
   ['--import', './tests/support/setup.mjs', '--test', '--test-name-pattern=' + pattern, ...files],
   ['--import', './tests/support/setup.mjs', '--test', 'tests/functional-integrity.test.ts'],
-  [
-    '--import',
-    './tests/support/setup.mjs',
-    '--test',
-    'tests/fsd-source-analysis.test.ts',
-    'tests/fsd-available.test.ts',
-    'tests/fsd-custom-features.test.ts',
-  ],
+  ['--import', './tests/support/setup.mjs', '--test', 'tests/fsd-writer.test.ts'],
   ['--import', './tests/support/setup.mjs', '--test', 'tests/github.test.ts', 'tests/gitlab.test.ts'],
   [
     '--import',

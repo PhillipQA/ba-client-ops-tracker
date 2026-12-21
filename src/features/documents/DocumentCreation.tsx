@@ -685,7 +685,7 @@ export default function DocumentCreation({
           </div>
           <div>
             <strong>FSD Creation</strong>
-            <span>Advanced source mapping and scope controls with your configured AI.</span>
+            <span>A complete specification from your BRD and supporting documents.</span>
           </div>
           <small>BRD / Requirements</small>
         </button>
@@ -732,7 +732,7 @@ export default function DocumentCreation({
                 : flow === 'brd'
                   ? 'Add whatever business information is available. The Document Agent creates a best-effort BRD draft, flags inferred content, and keeps every section editable.'
                   : flow === 'fsd'
-                    ? 'Add a BRD or other requirements, choose a preset, then review and export using the iRipple FSD template.'
+                    ? 'Add the BRD and any specifications or notes, generate the full FSD, then review and download it in the iRipple template.'
                     : flow === 'testcase'
                       ? 'Upload requirement sources, select reusable QA skills, review the AI coverage map, then generate editable test cases and export to Excel.'
                       : 'Choose a form, edit its details and sections, then add signatories and supporting attachments.'}
