@@ -21,21 +21,42 @@ function run(value: string, bold = false, size?: number) {
 function p(value: string, style = '', pageBreak = false) {
   return `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${pageBreak ? '<w:pageBreakBefore/>' : ''}<w:spacing w:after="140"/></w:pPr>${run(value)}</w:p>`
 }
-/** Columns that hold sentences get more room than codes, types and lengths. */
-const WIDE_COLUMN =
-  /(requirement|description|rule|result|specification|criteria|item|question|comment|interest|constraint|scenario)/i
+/** Fixed widths for columns that hold IDs, codes and short values; other columns share what is left. */
+const NARROW_COLUMNS: Record<string, number> = {
+  id: 900,
+  br: 1100,
+  fr: 1250,
+  owner: 1250,
+  'req/opt': 1350,
+  code: 800,
+  version: 900,
+  date: 1100,
+  field: 900,
+  type: 1300,
+  format: 1500,
+  topic: 1500,
+  length: 1000,
+  mandatory: 1200,
+  'data type': 1400,
+  source: 1500,
+}
+/** A two-column table led by an ID or name gets a narrower first column. */
+const FIRST_OF_TWO: Record<string, number> = { 'rule id': 1500, exception: 2900, scenario: 2900, 'field name': 2600 }
 function columnWidths(headers: string[], process: boolean) {
   const total = 9360
-  const n = headers.length
-  if (n === 2) return process ? [2500, 6860] : [3600, 5760]
-  if (n === 1) return [total]
-  // ID-like first columns stay narrow; the rest share the width, wider for longer headings.
-  const narrow = /\b(id|no\.?|code|ver(sion)?)$/i.test(headers[0]) ? 1100 : 0
-  const rest = headers.slice(narrow ? 1 : 0)
-  const weights = rest.map(h => (WIDE_COLUMN.test(h) ? 3 : 1.4))
-  const sum = weights.reduce((a, b) => a + b, 0)
-  const widths = weights.map(w => Math.floor(((total - narrow) * w) / sum))
-  return narrow ? [narrow, ...widths] : widths
+  const keys = headers.map(h => h.trim().toLowerCase())
+  if (headers.length === 1) return [total]
+  if (headers.length === 2) {
+    const first = process ? 2500 : FIRST_OF_TWO[keys[0]] || 3600
+    return [first, total - first]
+  }
+  const fixed = keys.map((k, i) => NARROW_COLUMNS[k] || (i === 0 && /\bid$/.test(k) ? 1000 : 0))
+  const flexible = fixed.filter(w => !w).length
+  // With every column fixed, all share the width evenly instead.
+  if (!flexible || fixed.reduce((a, b) => a + b, 0) > total - 1500 * flexible)
+    return headers.map(() => Math.floor(total / headers.length))
+  const share = Math.floor((total - fixed.reduce((a, b) => a + b, 0)) / flexible)
+  return fixed.map(w => w || share)
 }
 function table(headers: string[], rows: string[][], process = false, plain = false) {
   const widths = columnWidths(headers, process)
@@ -86,9 +107,10 @@ export function renderFsdDocx(d: FsdDetails, sections: FsdSection[], logo: Buffe
   body += '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
   sections.forEach((section, i) => {
     const group = FSD_GROUP_HEADINGS[section.id]
-    if (group) body += p(group, 'Heading1', true)
+    // Only the body's first heading starts a page; later sections follow on, so short ones leave no half-empty pages.
+    if (group) body += p(group, 'Heading1', i === 0)
     const sub = section.number.includes('.')
-    body += p(fsdSectionTitle(section), sub ? 'Heading2' : 'Heading1', !group && !sub && i > 0)
+    body += p(fsdSectionTitle(section), sub ? 'Heading2' : 'Heading1', !group && i === 0)
     body += section.blocks.map(block).join('')
   })
   if (template) {
