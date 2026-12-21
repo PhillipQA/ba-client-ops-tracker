@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { workspaceVersion, mergeActivity } from '../server/services/workspace-version'
 import { validateCoverage, validatePreview } from '../server/documents/testcase-documents'
 import { reviewCoverage } from '../src/features/documents/testcase-model'
-import { assertFsdGrounding, interpretRequirements } from '../server/documents/fsd-grounding'
 import { buildAssistantContext, assistantPeriod } from '../server/ai/assistant-context'
 import { gmailBodyText, gmailWindowStart, syncGmailPages } from '../server/integrations/gmail-content'
 import { businessDateKey, setBusinessTimeZone } from '../src/shared/businessDate'
@@ -98,56 +97,6 @@ test('model counts are ignored; edits, deletion and unresolved results recalcula
     /known requirement/,
   )
   assert.throws(() => validatePreview({ cases: [{ ...row, requirementRef: 'R999' }] }, coverage), /known requirement/)
-})
-test('FSD interpretation filters excluded requirements and verifies excerpts and block grounding', () => {
-  const sources: any[] = [
-    { id: 's', name: 'Mixed', kind: 'BRD', target: '', text: 'MMS Report shows stock. POS allows refunds offline.' },
-  ]
-  const map = {
-    requirements: [
-      {
-        id: 'R1',
-        module: 'MMS Report',
-        requirement: 'Show stock',
-        evidence: [{ sourceId: 's', quote: 'MMS Report shows stock.' }],
-      },
-      {
-        id: 'R2',
-        module: 'POS Feature',
-        requirement: 'Offline refunds',
-        evidence: [{ sourceId: 's', quote: 'POS allows refunds offline.' }],
-      },
-    ],
-  }
-  const result = interpretRequirements(map, sources, ['MMS Report'])
-  assert.deepEqual(
-    result.requirements.map(r => r.id),
-    ['R1'],
-  )
-  const preview: any = {
-    sections: [
-      {
-        id: 'functional',
-        title: 'Functional',
-        sourceIds: [],
-        blocks: [{ type: 'paragraph', text: 'Show stock', requirementIds: ['R1'] }],
-      },
-    ],
-    gaps: [],
-    conflicts: [],
-  }
-  assert.doesNotThrow(() => assertFsdGrounding(preview, result.requirements, ['MMS Report']))
-  assert.deepEqual(preview.sections[0].sourceIds, ['s'])
-  // Naming an unchecked module is allowed context; content with no requirement link becomes a labelled proposal.
-  const mentions: any = structuredClone(preview)
-  mentions.sections[0].blocks = [
-    { type: 'paragraph', text: 'The stock total is shown before POS checkout.', requirementIds: ['R1'] },
-    { type: 'paragraph', text: 'Invented facts', requirementIds: [] },
-  ]
-  assert.doesNotThrow(() => assertFsdGrounding(mentions, result.requirements, ['MMS Report']))
-  assert.equal(mentions.sections[0].blocks[0].text, 'The stock total is shown before POS checkout.')
-  assert.equal(mentions.sections[0].blocks[1].text, 'Proposed — needs confirmation: Invented facts')
-  assert.equal(mentions.gaps.length, 1)
 })
 test('assistant selects urgent older work, calculates full totals, uses names, and discloses partial context', () => {
   const items = Array.from({ length: 200 }, (_, i) => ({

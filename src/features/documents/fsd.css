@@ -724,3 +724,52 @@
   padding-left: 10px;
   background: color-mix(in srgb, var(--k-warning, #d99a1c) 8%, transparent);
 }
+
+/* Missing facts the AI marked TBD: easy to spot while reviewing. */
+.fsd-tbd {
+  background: color-mix(in srgb, #e5484d 10%, transparent);
+  border-left: 3px solid #e5484d;
+  padding-left: 10px;
+}
+.fsd-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.fsd-paper .fsd-section-head h3 {
+  font-size: 16px;
+  color: #17191d;
+  margin: 0;
+}
+.fsd-paper h4 {
+  font-size: 14px;
+  color: #17191d;
+  margin: 20px 0 8px;
+}
+.fsd-paper ul,
+.fsd-paper ol {
+  color: #222;
+  padding-left: 22px;
+}
+.fsd-paper li {
+  margin-bottom: 4px;
+}
+.fsd-paper .fsd-heading-input {
+  width: 100%;
+  font-weight: 700;
+  margin: 16px 0 6px;
+}
+.fsd-preview-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fsd-spin {
+  animation: fsd-spin 1s linear infinite;
+}
+@keyframes fsd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
