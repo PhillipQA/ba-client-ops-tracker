@@ -11,6 +11,15 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### FSD creation rebuilt: every source read whole, the document always written
+- **No database update.**
+- **Every source goes to the AI whole.** The old creator reviewed each source into a short list of quoted requirements and wrote the FSD from that list only, so tables, field layouts and other detail were lost. Now the full text of every source is sent (up to 20 sources and 300,000 characters; one file up to 200,000).
+- **Two writing steps.** The first writes the shared sections (1.1–1.3, 3, 4, 4.1, 6.1, 6.2) and chooses the features for section 5 (or uses the ones you list). The second writes each feature's section — process tables per scenario, business rules, UI/UX, interface specification and data dictionary — with every source in view. Features are written three at a time.
+- **Never blocked by questions.** Missing facts are written as "TBD — what is needed" and listed, numbered, under **7. Open Items**. Suggested behavior is marked "(Proposed)". A missing section, a reply that ignores the format, or a feature that fails is filled with TBD instead of failing the document; a failed feature has a **Rewrite** button.
+- **Simpler page.** Document details, sources (with editable extracted text), writing focus, optional feature list and instructions, then **Generate FSD**. The source review, section mapping, module scope, readiness score, presets and review checkbox are gone. The preview can be edited, any feature section rewritten, and the Word file downloaded straight away; cover details are taken as they are at download.
+- The AI answers in Markdown, which the app turns into headings, paragraphs, lists and tables, instead of long JSON that often broke.
+- Tests: Markdown parsing (tables, line breaks in cells, lists, markers written as headings), TBD for missing sections, feature plans, open item merging, rewriting a feature, input limits and the Word output.
+
 ### FSD creation: less strict, still grounded
 - **No database update.**
 - **Small slips are fixed, not failed.** A missing process row or technical table, a table row with too many or too few cells, a missing section or acceptance table, a section written twice, or one the AI should not have written no longer sends you back to "Regenerate the preview": rows are fitted, sections joined or left out, and anything missing is filled with TBD.
