@@ -4,7 +4,7 @@ import { pdfPageText, wordText } from './source-text'
 import { xlsxText } from './spreadsheet-text'
 
 export { pdfPageText, wordText }
-const LIMIT = 120000
+const LIMIT = 200000
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff'])
 export function isFsdImageFile(file: { name: string }) {
   return IMAGE_EXTENSIONS.has(file.name.split('.').pop()?.toLowerCase() || '')
@@ -71,7 +71,7 @@ export async function readFsdSource(file: File, progress: (message: string) => v
   const check = (text: string) => {
     if (text.length > LIMIT)
       throw new Error(
-        `${file.name}: extracted text exceeds 120,000 characters. Split the document; no text has been truncated.`,
+        `${file.name}: extracted text exceeds 200,000 characters. Split the document; no text has been truncated.`,
       )
     return text
   }
