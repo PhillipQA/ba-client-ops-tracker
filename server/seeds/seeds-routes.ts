@@ -85,13 +85,15 @@ const FULL_SYNC_EVERY_MS = 7 * 24 * 3600_000
  */
 const FULL_SYNC_HOURS = { from: 1, to: 5, timeZone: 'Asia/Manila' }
 
+const manilaHour = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  hourCycle: 'h23',
+  timeZone: FULL_SYNC_HOURS.timeZone,
+})
+
 /** Whether `at` falls in the overnight window when a due full sync may start on its own. */
 export function inFullSyncWindow(at: Date) {
-  const hour = Number(
-    new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: FULL_SYNC_HOURS.timeZone }).format(
-      at,
-    ),
-  )
+  const hour = Number(manilaHour.format(at))
   return hour >= FULL_SYNC_HOURS.from && hour < FULL_SYNC_HOURS.to
 }
 /** A delta starts this much before the last change Seeds sent, so a change saved during the last read is not missed. */
