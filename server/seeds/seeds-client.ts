@@ -60,8 +60,10 @@ export type SeedsRead = {
   projectIds?: string[]
   /** Projects whose members were read this time. */
   checked?: number
-  /** The latest `updatedAt` Seeds sent, by Seeds' clock: where the next delta sync starts. */
+  /** Where the next delta sync starts, by Seeds' clock: its `syncWatermark`, or else the latest `updatedAt` it sent. */
   watermark?: string
+  /** Why this read was not what was asked for, e.g. Seeds turned down the delta request. Shown in Settings. */
+  note?: string
 }
 
 export interface SeedsSource {
@@ -590,8 +592,11 @@ export function httpSeedsSource(
     }
   }
 
-  // How each list of the current sync was paged (see readAll).
+  // How each list of the current sync was paged (see readAll), and the syncWatermark Seeds gave each list.
   let paging: string[] = []
+  const watermarks = new Map<string, string>()
+  // Why the delta request was turned down, when it was.
+  let deltaRefused = ''
 
   /** A list the token may not be allowed to read: none instead of an error. */
   async function readAllIfAllowed(path: string, what: string) {
@@ -608,8 +613,21 @@ export function httpSeedsSource(
     let cursor = ''
     let pages = 0
     let last: any = null
+    // A delta list fixes its upper bound on the first page (`syncWatermark`); later pages send it as `updatedBefore`
+    // so changes made while paging land in the next sync instead of shifting the pages.
+    let snapshot = ''
     for (let count = 0; count < MAX_PAGES; count++) {
-      const body = await get(path, what, { limit: String(PAGE_SIZE), ...query, ...(cursor ? { cursor } : {}) })
+      const bound: Record<string, string> = snapshot && query.updatedSince ? { updatedBefore: snapshot } : {}
+      const body = await get(path, what, {
+        limit: String(PAGE_SIZE),
+        ...query,
+        ...bound,
+        ...(cursor ? { cursor } : {}),
+      })
+      if (!snapshot) {
+        const mark = text(body?.data?.syncWatermark ?? body?.syncWatermark)
+        if (mark && Number.isFinite(Date.parse(mark))) snapshot = mark
+      }
       const { rows, next } = page(body)
       if (!rows) throw new SeedsError(`Seeds sent an unexpected answer for ${what}.`)
       records.push(...rows)
@@ -624,6 +642,7 @@ export function httpSeedsSource(
     const full = last && last.rows >= PAGE_SIZE
     const more = full ? ` (last page full and no next-page marker found; answer: ${answerShape(last.body)})` : ''
     paging.push(`${what}: ${records.length} in ${pages} page${pages === 1 ? '' : 's'}${more}`)
+    if (snapshot) watermarks.set(what, snapshot)
     return records
   }
 
@@ -674,6 +693,8 @@ export function httpSeedsSource(
         if (rows.length) fields[key] = fieldNames(rows)
       }
       paging = []
+      watermarks.clear()
+      deltaRefused = ''
       const withPaging = <T extends { fields: SeedsFields }>(result: T): T =>
         paging.length ? { ...result, fields: { ...result.fields, paging: [...paging] } } : result
       try {
@@ -681,7 +702,10 @@ export function httpSeedsSource(
           const changes = await readChanges(emails, fields, note, delta)
           if (changes) return withPaging(changes)
         }
-        return withPaging(await readEverything(emails, fields, note, linked))
+        const everything = withPaging(await readEverything(emails, fields, note, linked))
+        return deltaRefused
+          ? { ...everything, note: `Seeds turned down the delta request, so every project was read. ${deltaRefused}` }
+          : everything
       } catch (error) {
         if (error instanceof SeedsError) error.fields = paging.length ? { ...fields, paging: [...paging] } : fields
         throw error
@@ -757,7 +781,10 @@ export function httpSeedsSource(
     try {
       rawProjects = await readAll('/projects', 'projects', { updatedSince: new Date(delta.since).toISOString() })
     } catch (error) {
-      if (error instanceof SeedsError && /answered (400|422)/.test(error.message)) return null
+      if (error instanceof SeedsError && /answered (400|422)/.test(error.message)) {
+        deltaRefused = error.message
+        return null
+      }
       throw error
     }
     note('projects', rawProjects)
@@ -817,7 +844,7 @@ export function httpSeedsSource(
       },
       projectIds: projects.map(project => project.id),
       checked: read.checked,
-      watermark: latest(projects),
+      watermark: watermarks.get('projects') || latest(projects),
       fields: {
         ...fields,
         ...(read.rawMembers.length ? { members: fieldNames(read.rawMembers) } : {}),
@@ -906,7 +933,7 @@ export function httpSeedsSource(
       },
       projectIds: projects.map(project => project.id),
       checked: read.checked,
-      watermark: latest(projects),
+      watermark: watermarks.get('projects') || latest(projects),
       fields: {
         ...fields,
         ...(rawClients.length ? { clients: fieldNames(rawClients) } : {}),

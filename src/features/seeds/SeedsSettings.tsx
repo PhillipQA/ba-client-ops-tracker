@@ -68,7 +68,8 @@ export function SeedsConnectionCard() {
           <p>
             Reads clients, projects, tasks and project members from Seeds. Each person is matched by email and sees the
             projects Seeds lists them on. Every 10 minutes a delta sync reads only the projects Seeds changed since the
-            last sync (members, tasks, contract, product and deletions); once a week a full sync checks them all.
+            last sync (members, tasks, contract, product and deletions). Once a week a full sync checks them all; it can
+            take an hour or more, so it starts overnight (1–5 AM Philippine time) unless you start one here.
           </p>
         </div>
         <span className={account?.connected ? (sync?.lastError ? 'role-badge warn' : 'role-badge ok') : 'role-badge'}>
@@ -95,6 +96,7 @@ export function SeedsConnectionCard() {
               ? '.'
               : ''}
           {sync.lastFullAt ? ` Last full sync ${new Date(sync.lastFullAt).toLocaleString()}.` : ''}
+          {sync.note ? ` ${sync.note}` : ''}
           {sync.lastError ? ` Last try failed: ${sync.lastError}` : ''}
         </p>
       )}
