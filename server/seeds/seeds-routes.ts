@@ -300,10 +300,9 @@ export function createSeedsService(deps: SeedsDeps) {
       const options: SeedsReadOptions = {
         onProgress: step => progress.set(organizationId, { ...step, startedAt: now }),
       }
-      read = await (
-        deps.source
-          ? deps.source(token, deps.apiUrl(), options)
-          : httpSeedsSource(token, deps.apiUrl(), fetch, 20000, options)
+      read = await (deps.source
+        ? deps.source(token, deps.apiUrl(), options)
+        : httpSeedsSource(token, deps.apiUrl(), fetch, 20000, options)
       ).read(emails, delta, linked)
     } catch (error) {
       const message = error instanceof SeedsError ? error.message : 'Seeds could not be read.'
