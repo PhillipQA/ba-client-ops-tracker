@@ -329,12 +329,16 @@ export function createSeedsService(deps: SeedsDeps) {
     } catch (error) {
       // Seeds was read but the result could not be applied or saved. Say so, instead of leaving the last error up.
       console.error('Seeds sync could not be saved:', error)
-      const detail = error instanceof Error ? error.message.slice(0, 200) : ''
-      const message = `Seeds was read, but the result could not be saved.${detail ? ` (${detail})` : ''} The next sync tries again.`
-      await update(organizationId, SEEDS_ACTOR, 'seeds-sync-failed', state => {
-        const seeds = seedsState(state)
-        return { ...state, seeds: { ...seeds, sync: { ...seeds.sync, lastAttemptAt: now, lastError: message } } }
-      }).catch(() => {})
+      const detail = error instanceof Error ? ` (${error.message.slice(0, 200)})` : ''
+      const message = `Seeds was read, but the result could not be saved.${detail} The next sync tries again.`
+      try {
+        await update(organizationId, SEEDS_ACTOR, 'seeds-sync-failed', state => {
+          const seeds = seedsState(state)
+          return { ...state, seeds: { ...seeds, sync: { ...seeds.sync, lastAttemptAt: now, lastError: message } } }
+        })
+      } catch {
+        // Saving the error failed too; the server log above has it.
+      }
       return { ok: false, error: message }
     }
     return {
