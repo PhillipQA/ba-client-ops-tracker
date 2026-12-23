@@ -139,6 +139,8 @@ export interface SeedsAccountSync {
   lastFullAt?: string
   /** Where the next delta sync starts: the latest `updatedAt` Seeds sent (Seeds' clock). */
   updatedSince?: string
+  /** Why the last sync was not what was asked for, e.g. Seeds turned down the delta request. */
+  note?: string
 }
 
 export interface SeedsState {
@@ -263,6 +265,7 @@ export function seedsState(state: any): SeedsState {
       ...(sync.updatedSince && Number.isFinite(Date.parse(text(sync.updatedSince)))
         ? { updatedSince: text(sync.updatedSince) }
         : {}),
+      ...(sync.note ? { note: text(sync.note).slice(0, 400) } : {}),
       ...(Object.keys(fields).length ? { fields } : {}),
     },
     users,

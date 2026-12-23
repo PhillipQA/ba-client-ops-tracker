@@ -957,7 +957,7 @@ test('Seeds’ 20 requests a minute: about 3 seconds between requests', async ()
   assert.ok(waits.length >= 1 && waits.every(ms => ms >= 3000), 'the second request waited its turn')
 })
 
-function deltaService(reads: ((plan: any) => any)[]) {
+function deltaService(reads: ((plan: any) => any)[], extra: Record<string, unknown> = {}) {
   return import('../server/seeds/seeds-routes').then(({ createSeedsService }) => {
     const plans: any[] = []
     const box: { stored: any } = { stored: { ...existing(), seeds: { connected: true } } }
@@ -980,6 +980,7 @@ function deltaService(reads: ((plan: any) => any)[]) {
           return reads[plans.length - 1](plan)
         },
       }),
+      ...extra,
     })
     return { service, plans, box }
   })
@@ -1406,4 +1407,126 @@ test('the real Seeds project shape: contract number, id 0 as none, short require
     entry,
   )
   assert.equal(noClient.body.parentId, 223, 'Seeds’ default parent when the project has no client here')
+})
+
+test('Seeds’ syncWatermark bounds a paged delta and is where the next delta starts', async () => {
+  const mark = '2026-11-09T05:00:00Z'
+  const { calls, fetcher } = fakeSeeds({
+    [deltaKey]: {
+      data: {
+        items: [{ id: 20, parentId: 5, name: 'A', updatedAt: '2026-11-09T01:00:00Z' }],
+        nextCursor: 'p2',
+        syncWatermark: mark,
+      },
+    },
+    [`${deltaKey}&updatedBefore=${encodeURIComponent(mark)}&cursor=p2`]: {
+      data: {
+        items: [{ id: 21, parentId: 5, name: 'B', updatedAt: '2026-11-09T02:00:00Z' }],
+        nextCursor: null,
+        syncWatermark: mark,
+      },
+    },
+    '/projects/20/members': { data: [] },
+    '/projects/21/members': { data: [] },
+  })
+  const read = await httpSeedsSource('t', undefined, fetcher, 1000, { gapMs: 0, sleep: async () => {} }).read(
+    new Set(),
+    { since, parents: new Set(['5']), products: new Set(['9']) },
+  )
+  assert.ok(
+    calls.some(call => call.url.includes('updatedBefore=')),
+    'later pages carry updatedBefore',
+  )
+  assert.deepEqual(read.projectIds, ['20', '21'])
+  assert.equal(read.watermark, mark, 'the watermark, not the latest updatedAt')
+})
+
+test('a turned-down delta says why in the sync note', async () => {
+  const { fetcher } = fakeSeeds({
+    [deltaKey]: { status: 400, error: { code: 'bad_request', message: 'Unknown parameter updatedSince' } },
+  })
+  const read = await httpSeedsSource('t', undefined, fetcher, 1000, { gapMs: 0, sleep: async () => {} }).read(
+    new Set(['bea@company.com']),
+    { since },
+  )
+  assert.match(read.note || '', /turned down the delta request.*Unknown parameter updatedSince/)
+})
+
+test('a due weekly full sync waits for the overnight window; deltas carry on meanwhile', async () => {
+  const { inFullSyncWindow } = await import('../server/seeds/seeds-routes')
+  assert.equal(inFullSyncWindow(new Date('2026-12-21T18:30:00Z')), true, '2:30 AM in Manila')
+  assert.equal(inFullSyncWindow(new Date('2026-12-22T04:50:00Z')), false, '12:50 PM in Manila')
+  const delta = () => ({
+    snapshot: snapshot({ people: [], clients: [], projects: [], tasks: [], assignments: [] }),
+    fields: {},
+    mode: 'delta',
+    projectIds: [],
+  })
+  let now = Date.parse('2026-11-13T04:00:00Z')
+  const { service, plans, box } = await deltaService(
+    [
+      () => ({ snapshot: account(), fields: {}, mode: 'full', watermark: '2026-11-13T01:00:00.000Z' }),
+      delta,
+      () => ({ snapshot: account(), fields: {}, mode: 'full' }),
+    ],
+    { clock: () => now },
+  )
+  await service.sync('org')
+  box.stored.seeds.sync.lastFullAt = '2026-11-01T00:00:00.000Z'
+  now = Date.parse('2026-11-14T04:00:00Z') // noon in Manila, full sync overdue
+  await service.sync('org')
+  assert.ok(plans[1]?.since, 'outside the window: a delta')
+  now = Date.parse('2026-11-14T18:00:00Z') // 2 AM in Manila
+  await service.sync('org')
+  assert.equal(plans[2], undefined, 'inside the window: the full sync')
+})
+
+test('a sync whose result cannot be saved says so instead of keeping the old error', async () => {
+  let fail = false
+  const { service, box } = await deltaService(
+    [
+      () => ({ snapshot: account(), fields: {}, mode: 'full', watermark: '2026-11-13T01:00:00.000Z' }),
+      () => ({ snapshot: account(), fields: {}, mode: 'full' }),
+    ],
+    {
+      commit: async (_id: string, state: any) => {
+        if (fail && state.seeds?.sync?.lastSuccessAt && !state.seeds.sync.lastError) throw new Error('row too large')
+        box.stored = state
+      },
+    },
+  )
+  await service.sync('org')
+  box.stored.seeds.sync.lastError = 'Seeds could not be reached. The last synced access stays in place.'
+  fail = true
+  const result: any = await service.sync('org', true)
+  assert.equal(result.ok, false)
+  assert.match(box.stored.seeds.sync.lastError, /read, but the result could not be saved.*row too large/)
+})
+
+test('a background sync that throws records why in Settings', async () => {
+  const { createSeedsService } = await import('../server/seeds/seeds-routes')
+  const box: any = { stored: { seeds: { connected: true, sync: { lastError: 'Seeds could not be reached.' } } } }
+  const service = createSeedsService({
+    db: { from: () => ({ select: () => ({ is: async () => ({ data: [{ id: 'org' }], error: null }) }) }) },
+    requireAuth: (_q: any, _s: any, next: any) => next(),
+    requireTenant: (_q: any, _s: any, next: any) => next(),
+    load: async () => ({ data: box.stored }),
+    commit: async (_id: string, state: any) => {
+      box.stored = state
+    },
+    raced: () => false,
+    openStatus: () => 'Open',
+    today: () => '2026-12-23',
+    token: () => 't',
+    apiUrl: () => 'https://seeds.example.com/api/v1',
+    googleClientId: () => '',
+    source: () => ({
+      read: async () => {
+        throw new TypeError('Cannot read properties of undefined')
+      },
+    }),
+  } as any)
+  await service.syncAll()
+  assert.match(box.stored.seeds.sync.lastError, /Seeds could not be read|The sync stopped/)
+  assert.notEqual(box.stored.seeds.sync.lastError, 'Seeds could not be reached.')
 })

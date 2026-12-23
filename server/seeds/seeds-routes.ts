@@ -57,6 +57,8 @@ export interface SeedsDeps {
   raced: (error: unknown) => boolean
   openStatus: (state: any) => string
   today: () => string
+  /** The current time in milliseconds; replaced in tests. */
+  clock?: () => number
   /** The Seeds application token (SEEDS_API_TOKEN); empty when the server has none. */
   token: () => string
   /** The Seeds API address (SEEDS_API_URL, or the default). */
@@ -76,6 +78,24 @@ const SYNC_EVERY_MS = 10 * 60_000
  * whenever someone asks for one; delta syncs in between.
  */
 const FULL_SYNC_EVERY_MS = 7 * 24 * 3600_000
+/**
+ * A full sync reads every open project's members and tasks, one request about every 3 seconds, so it can take an hour
+ * or more. A server restart (every deploy) stops it, so a due full sync starts on its own only overnight in the
+ * Philippines, when deploys are rare; delta syncs keep running in the meantime. Full sync in Settings starts one now.
+ */
+const FULL_SYNC_HOURS = { from: 1, to: 5, timeZone: 'Asia/Manila' }
+
+const manilaHour = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  hourCycle: 'h23',
+  timeZone: FULL_SYNC_HOURS.timeZone,
+})
+
+/** Whether `at` falls in the overnight window when a due full sync may start on its own. */
+export function inFullSyncWindow(at: Date) {
+  const hour = Number(manilaHour.format(at))
+  return hour >= FULL_SYNC_HOURS.from && hour < FULL_SYNC_HOURS.to
+}
 /** A delta starts this much before the last change Seeds sent, so a change saved during the last read is not missed. */
 const DELTA_OVERLAP_MS = 10 * 60_000
 const MAX_ASSIGNMENTS = 5000
@@ -252,8 +272,11 @@ export function createSeedsService(deps: SeedsDeps) {
     const emails = new Set<string>(active(before).map(emailOf))
     // Delta unless a full one is asked for or due (once a week, and the first time).
     const last = seedsState(before).sync
-    const fullDue =
-      full || !last.lastFullAt || !last.updatedSince || Date.now() - Date.parse(last.lastFullAt) >= FULL_SYNC_EVERY_MS
+    // A weekly full sync that is due waits for the overnight window; until then the deltas carry on from where the
+    // last sync stopped, so a full sync cut short by a restart no longer stops every sync.
+    const clock = deps.clock?.() ?? Date.now()
+    const weekly = !last.lastFullAt || clock - Date.parse(last.lastFullAt) >= FULL_SYNC_EVERY_MS
+    const fullDue = full || !last.updatedSince || (weekly && inFullSyncWindow(new Date(clock)))
     const beforeProjects = Array.isArray(before.projects) ? before.projects : []
     const delta = fullDue
       ? undefined
@@ -300,40 +323,61 @@ export function createSeedsService(deps: SeedsDeps) {
     // A delta read falls back to a full one when Seeds turns down `updatedSince`.
     const mode: 'full' | 'delta' = read.mode || (delta ? 'delta' : 'full')
     let result: ReturnType<typeof planAccountSync> | undefined
-    await update(organizationId, SEEDS_ACTOR, 'seeds-sync', state => {
-      result = planAccountSync(state, read.snapshot, read.fields, {
-        skipped: read.skipped?.length || 0,
-        now,
-        today: deps.today(),
-        openStatus: deps.openStatus(state),
-        waitingOn: defaultWaitingOn(state.taskSettings),
-        ...(mode === 'delta' ? { changed: new Set(read.projectIds || read.snapshot.projects.map(p => p.id)) } : {}),
-      })
-      const seeds = seedsState(result.state)
-      // The next delta starts from the latest change Seeds sent; with none, from where this one started (a full sync
-      // with no dates from Seeds starts from now).
-      const updatedSince = read.watermark || (mode === 'full' ? now : last.updatedSince || now)
-      const { knownProjects: _known, memberProjects: _members, ...sync } = seeds.sync as any
-      return {
-        ...result.state,
-        seeds: {
-          ...seeds,
-          sync: {
-            ...sync,
-            mode,
-            checked: read.checked ?? 0,
-            lastFullAt: mode === 'full' ? now : last.lastFullAt,
-            updatedSince,
-          },
-        },
+    try {
+      await saveRead()
+    } catch (error) {
+      // Seeds was read but the result could not be applied or saved. Say so, instead of leaving the last error up.
+      console.error('Seeds sync could not be saved:', error)
+      const detail = error instanceof Error ? ` (${error.message.slice(0, 200)})` : ''
+      const message = `Seeds was read, but the result could not be saved.${detail} The next sync tries again.`
+      try {
+        await update(organizationId, SEEDS_ACTOR, 'seeds-sync-failed', state => {
+          const seeds = seedsState(state)
+          return { ...state, seeds: { ...seeds, sync: { ...seeds.sync, lastAttemptAt: now, lastError: message } } }
+        })
+      } catch {
+        // Saving the error failed too; the server log above has it.
       }
-    })
+      return { ok: false, error: message }
+    }
     return {
       ok: true,
       counts: result?.counts,
       pending: result?.pending || 0,
       matched: seedsState(result?.state).sync.matched || 0,
       unmatched: seedsState(result?.state).sync.unmatched || 0,
+    }
+
+    async function saveRead() {
+      await update(organizationId, SEEDS_ACTOR, 'seeds-sync', state => {
+        result = planAccountSync(state, read.snapshot, read.fields, {
+          skipped: read.skipped?.length || 0,
+          now,
+          today: deps.today(),
+          openStatus: deps.openStatus(state),
+          waitingOn: defaultWaitingOn(state.taskSettings),
+          ...(mode === 'delta' ? { changed: new Set(read.projectIds || read.snapshot.projects.map(p => p.id)) } : {}),
+        })
+        const seeds = seedsState(result.state)
+        // The next delta starts from the latest change Seeds sent; with none, from where this one started (a full sync
+        // with no dates from Seeds starts from now).
+        const updatedSince = read.watermark || (mode === 'full' ? now : last.updatedSince || now)
+        const { knownProjects: _known, memberProjects: _members, note: _note, ...sync } = seeds.sync as any
+        return {
+          ...result.state,
+          seeds: {
+            ...seeds,
+            sync: {
+              ...sync,
+              mode,
+              checked: read.checked ?? 0,
+              lastFullAt: mode === 'full' ? now : last.lastFullAt,
+              updatedSince,
+              ...(read.note ? { note: read.note } : {}),
+            },
+          },
+        }
+      })
     }
   }
 
@@ -364,6 +408,25 @@ export function createSeedsService(deps: SeedsDeps) {
   const status = (organizationId: string) =>
     running.has(organizationId) ? { running: true, progress: progress.get(organizationId) } : { running: false }
 
+  /** Any failure of a background sync is shown in Settings, so a sync that keeps failing never looks merely stale. */
+  async function recordFailure(organizationId: string, failure: unknown) {
+    const reason = failure instanceof Error ? failure.message.slice(0, 200) : 'unknown error'
+    try {
+      await update(organizationId, SEEDS_ACTOR, 'seeds-sync-failed', state => {
+        const seeds = seedsState(state)
+        if (!seeds.connected) return null
+        const sync = {
+          ...seeds.sync,
+          lastAttemptAt: new Date().toISOString(),
+          lastError: `The sync stopped: ${reason}`,
+        }
+        return { ...state, seeds: { ...seeds, sync } }
+      })
+    } catch {
+      // The server log above has it.
+    }
+  }
+
   async function syncAll() {
     if (!deps.token()) return
     const { data, error } = await deps.db.from('organizations').select('id').is('deleted_at', null)
@@ -375,6 +438,7 @@ export function createSeedsService(deps: SeedsDeps) {
         if (seedsState(state).connected) await sync(organizationId)
       } catch (failure) {
         console.error('Seeds sync failed:', failure instanceof Error ? failure.message : failure)
+        await recordFailure(organizationId, failure)
       }
     }
   }
