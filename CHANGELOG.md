@@ -11,6 +11,13 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Seeds sync: results are saved again
+- **No database update.**
+- B153 showed the real reason syncs had failed since 7 Dec: "This client or project changed in another session." One sync runs several steps (each person, then linked projects, clients and projects), and each step moved the version of any client or project it changed. A project touched by two steps went up by two, or changed and changed back, while the save check expects one step per sync. Every sync was refused.
+- A sync now settles every client's and project's version once, against the state before the sync, and uses the save check's own test of "changed" (a missing `archived` counts as false).
+- That error now names the client or project, e.g. *This project ("Customer Portal") changed in another session.*
+- Tests: versions after several steps, a change undone by a later step, and the named error.
+
 ### Seeds sync: no longer stuck behind an unfinished full sync
 - **No database update.**
 - **Why syncs stopped after 7 Dec:** a full sync reads every open project's members and tasks, one request about every 3 seconds, so it takes an hour or more. Once the weekly full sync was due, *every* 10-minute sync became a full one, and each deploy restarted the server before it finished. Nothing was saved and the 7 Dec error stayed on screen.
