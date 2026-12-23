@@ -8,7 +8,7 @@ uniquely named records, and the tests run one at a time.
 | `01-sign-in` | Account step, wrong password, sign-in, sign-out |
 | `02-internal-admin` | Internal Admin at `/internal_admin`, the forced password change, the accounts list |
 | `03-clients-projects` | Add a client and a project |
-| `04-tasks` | Create, edit, complete and archive a task |
+| `04-tasks` | Create, edit, complete and archive a task; an edit still saves when the browser's storage is full |
 | `05-subtasks` | Add a subtask; closing the task asks to close it too |
 | `06-task-views` | The same task in the Table, Board, Calendar and Timeline views |
 | `07-action-center` | A task due today is in the Morning brief; the Needs attention count lists it |

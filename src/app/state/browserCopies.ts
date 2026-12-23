@@ -1,7 +1,7 @@
 /**
  * Helpers shared by the app state hooks (see useAppState.tsx).
  */
-import { organizationStorageKey } from '../store'
+import { forgetCopy, workspaceCopyKey } from './workspaceCopy'
 
 /**
  * What this browser keeps for a signed-in person: the workspace copy that makes the next start fast, and AI BA
@@ -9,8 +9,8 @@ import { organizationStorageKey } from '../store'
  * browser's storage. Unsaved edits kept after a save conflict stay: they are the only copy.
  */
 export function forgetBrowserCopies(user: { id?: string; organizationId?: string } | null) {
+  void forgetCopy(workspaceCopyKey(user?.organizationId))
   try {
-    localStorage.removeItem(organizationStorageKey(user?.organizationId))
     const threadsKey = 'ba-client-ops-ai-threads-v1'
     const threads = JSON.parse(localStorage.getItem(threadsKey) || '{}') as Record<string, unknown>
     const mine = `${user?.id || ''}:`

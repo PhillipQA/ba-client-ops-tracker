@@ -22,7 +22,6 @@ import {
   type Store,
   workEventsForItemChanges,
   STORE_SCHEMA_VERSION,
-  organizationStorageKey,
 } from '../store'
 import type { UiState } from './useUiState'
 import type { WorkspaceSave } from './useWorkspaceSave'
@@ -47,7 +46,7 @@ export function useTaskActions(ui: UiState, saving: WorkspaceSave, signIn: SignI
     setModal,
     editingTaskId,
   } = ui
-  const { persist } = saving
+  const { persist, keepBrowserCopy } = saving
   const { canWriteTasks } = signIn
   const resolveItem = async (id: string) => {
     if (!canWriteTasks) return
@@ -365,7 +364,8 @@ export function useTaskActions(ui: UiState, saving: WorkspaceSave, signIn: SignI
       }
       storeRef.current = saved
       setStore(saved)
-      localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(saved))
+      // Kept in the background: the edit is saved, and a copy that could not be kept never stops it (workspaceCopy.ts).
+      keepBrowserCopy(saved)
       setEditingTaskId(null)
       setModal(null)
     } finally {

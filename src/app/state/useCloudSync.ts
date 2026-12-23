@@ -18,15 +18,9 @@ import {
 } from '../cloudStore'
 import type { ClashChoice } from '../conflictChoice'
 import { mergeWorkspace } from '../workspaceMerge'
-import {
-  organizationStorageKey,
-  type Store,
-  normalizeStore,
-  seedStore,
-  initialStore,
-  STORE_SCHEMA_VERSION,
-} from '../store'
+import { type Store, normalizeStore, seedStore, initialStore, STORE_SCHEMA_VERSION } from '../store'
 import type { UiState } from './useUiState'
+import { forgetCopy, keepCopy, keepWorkspaceCopy, pendingEditsKey, readCopy, readWorkspaceCopy } from './workspaceCopy'
 import { TASK_LAYOUTS } from '../../features/tasks/taskViews'
 import { returnToMcp } from '../mcpReturn'
 
@@ -59,14 +53,12 @@ export function useCloudSync(ui: UiState) {
   useEffect(() => {
     const onConflict = (event: Event) => {
       const message = (event as CustomEvent<string>).detail
-      try {
-        localStorage.setItem(
-          `${organizationStorageKey(authUser?.organizationId)}:pending-edits`,
-          JSON.stringify(pendingCloudEdits<Store>() || storeRef.current),
-        )
-      } catch {
-        /* The on-screen draft remains available. */
-      }
+      // Kept for the Save conflict box's download, also after a reload, as it is now. If it cannot be kept, the draft
+      // on screen still is.
+      void keepCopy(
+        pendingEditsKey(authUser?.organizationId),
+        JSON.stringify(pendingCloudEdits<Store>() || storeRef.current),
+      )
       setSaveConflict(message)
       setCloudStatus('error')
       setCloudMessage(message)
@@ -103,11 +95,7 @@ export function useCloudSync(ui: UiState) {
       const next = normalizeStore(merged.data, seedStore())
       storeRef.current = next
       setStore(next)
-      try {
-        localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
-      } catch {
-        /* The workspace on screen is current; only the browser copy is behind. */
-      }
+      void keepWorkspaceCopy(authUser?.organizationId, next)
     }
     window.addEventListener(WORKSPACE_MERGED, onMerged)
     return () => window.removeEventListener(WORKSPACE_MERGED, onMerged)
@@ -116,26 +104,27 @@ export function useCloudSync(ui: UiState) {
   const recoverCloud = async () => {
     setRecoveringCloud(true)
     try {
+      const pendingKey = pendingEditsKey(authUser?.organizationId)
       const activePending = pendingCloudEdits<Store>()
       const pending = activePending
         ? JSON.stringify(activePending, null, 2)
-        : localStorage.getItem(`${organizationStorageKey(authUser?.organizationId)}:pending-edits`) ||
-          JSON.stringify(storeRef.current, null, 2)
-      localStorage.setItem(`${organizationStorageKey(authUser?.organizationId)}:pending-edits`, pending)
+        : (await readCopy(pendingKey)) || JSON.stringify(storeRef.current, null, 2)
+      // Downloaded first: the download is the copy that matters, and keeping one in this browser can fail.
       const url = URL.createObjectURL(new Blob([pending], { type: 'application/json' }))
       const link = document.createElement('a')
       link.href = url
       link.download = `pending-workspace-edits-${Date.now()}.json`
       link.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      void keepCopy(pendingKey, pending)
       const result = await loadCloudStore<Store>({ recover: true })
       if (!result.configured || !result.data)
         throw new Error('The latest workspace could not be loaded. Your pending edits are retained.')
       const next = normalizeStore(result.data, seedStore())
       storeRef.current = next
       setStore(next)
-      localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
-      localStorage.removeItem(`${organizationStorageKey(authUser?.organizationId)}:pending-edits`)
+      void keepWorkspaceCopy(authUser?.organizationId, next)
+      void forgetCopy(pendingKey)
       setLastCloudSync(result.updatedAt || '')
       setSaveConflict('')
       setCloudStatus('synced')
@@ -221,9 +210,10 @@ export function useCloudSync(ui: UiState) {
     const connectCloud = async () => {
       setCloudStatus('checking')
       setCloudMessage('Checking cloud storage…')
-      const tenantStorageKey = organizationStorageKey(authUser.organizationId)
-      const cached = localStorage.getItem(tenantStorageKey)
-      if (localStorage.getItem(`${tenantStorageKey}:pending-edits`))
+      const cached = await readWorkspaceCopy(authUser.organizationId)
+      const pendingKept = await readCopy(pendingEditsKey(authUser.organizationId))
+      if (cancelled) return
+      if (pendingKept)
         setSaveConflict(
           'A pending copy from a previous save conflict is available. Download it and reapply the needed edits to the latest workspace.',
         )
@@ -248,7 +238,7 @@ export function useCloudSync(ui: UiState) {
           const sourceVersion = Number((result.data as Partial<Store>).schemaVersion || 0)
           const cloud = normalizeStore(result.data, initialStore())
           setStore(cloud)
-          localStorage.setItem(tenantStorageKey, JSON.stringify(cloud))
+          void keepWorkspaceCopy(authUser.organizationId, cloud)
           setLastCloudSync(result.updatedAt || new Date().toISOString())
           setCloudMessage('Database synced')
           setCloudStatus('synced')
@@ -289,7 +279,7 @@ export function useCloudSync(ui: UiState) {
         const refreshed = normalizeStore(result.data, seedStore())
         storeRef.current = refreshed
         setStore(refreshed)
-        localStorage.setItem(organizationStorageKey(authUser.organizationId), JSON.stringify(refreshed))
+        void keepWorkspaceCopy(authUser.organizationId, refreshed)
         setLastCloudSync(result.updatedAt || new Date().toISOString())
         setCloudStatus('synced')
         setCloudMessage('Database synced')
@@ -323,11 +313,7 @@ export function useCloudSync(ui: UiState) {
   const settleConflict = async (choice: ClashChoice) => {
     const result = await resolveSaveClash<Store>(choice)
     if (!result.done) return result.next
-    try {
-      localStorage.removeItem(`${organizationStorageKey(authUser?.organizationId)}:pending-edits`)
-    } catch {
-      /* Nothing pending is kept. */
-    }
+    void forgetCopy(pendingEditsKey(authUser?.organizationId))
     setSaveConflict('')
     setLastCloudSync(result.saved.updatedAt || new Date().toISOString())
     setCloudStatus('synced')

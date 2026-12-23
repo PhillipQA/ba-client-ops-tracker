@@ -11,6 +11,14 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Edits save again when the browser's storage is full
+- **No database update.**
+- *The task could not be updated: Failed to execute 'setItem' on 'Storage': … exceeded the quota.* The browser kept a full copy of the workspace in localStorage, which holds about 5 MB for the whole site. With Seeds syncing again the workspace grew past that, and writing the copy failed after every change. A task edit was saved on the server but reported an error and stayed open. Quick changes (completing, archiving or changing the status of a task, a new client or project, a tracker or planner change) stopped before they were sent, and a later workspace refresh could take them off the screen.
+- That copy, and the copy of pending edits a save conflict keeps, are now kept in IndexedDB, which holds far more. The old localStorage copy is removed once the new one is kept, which frees that space for small settings.
+- Keeping a copy can no longer stop a save: it runs in the background and never throws, and a copy that could not be kept is removed, so an older one is never shown as current. Without a database, where the browser's copy is the only one, the app says when a change could not be kept.
+- **Download pending edits & reload** in the Save conflict box now downloads first, so full storage cannot block it. Signing in with *Remember me* and AI assistant conversations no longer fail when storage is full.
+- Tests: copies kept in IndexedDB, or in localStorage where IndexedDB cannot be used; quick edits written once; a copy that cannot be kept; sign-out removing the copy; and, end to end, a task edit saved with localStorage full.
+
 ### Seeds sync: results are saved again
 - **No database update.**
 - B153 showed the real reason syncs had failed since 7 Dec: "This client or project changed in another session." One sync runs several steps (each person, then linked projects, clients and projects), and each step moved the version of any client or project it changed. A project touched by two steps went up by two, or changed and changed back, while the save check expects one step per sync. Every sync was refused.

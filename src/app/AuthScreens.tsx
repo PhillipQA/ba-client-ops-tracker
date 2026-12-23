@@ -158,14 +158,18 @@ export function LoginScreen({
     if (!chosen) return
     const form = new FormData(event.currentTarget)
     const nextUsername = String(form.get('username') || '').trim()
-    if (remember) {
-      localStorage.setItem('client-ops-login-remember', '1')
-      localStorage.setItem('client-ops-login-account', chosen)
-      localStorage.setItem('client-ops-login-user', nextUsername)
-    } else {
-      localStorage.removeItem('client-ops-login-remember')
-      localStorage.removeItem('client-ops-login-account')
-      localStorage.removeItem('client-ops-login-user')
+    try {
+      if (remember) {
+        localStorage.setItem('client-ops-login-remember', '1')
+        localStorage.setItem('client-ops-login-account', chosen)
+        localStorage.setItem('client-ops-login-user', nextUsername)
+      } else {
+        localStorage.removeItem('client-ops-login-remember')
+        localStorage.removeItem('client-ops-login-account')
+        localStorage.removeItem('client-ops-login-user')
+      }
+    } catch {
+      /* This browser's storage is full or not available: signing in does not need the name remembered. */
     }
     void onLogin(chosen, nextUsername, String(form.get('password') || ''))
   }
