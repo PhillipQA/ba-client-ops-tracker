@@ -22,7 +22,7 @@ export type FsdBlock =
   | { type: 'list'; ordered: boolean; items: string[] }
   | { type: 'table'; headers: string[]; rows: string[][] }
 export type FsdSection = { id: string; number: string; title: string; blocks: FsdBlock[] }
-export type FsdOpenItem = { id: string; section: string; question: string }
+export type FsdOpenItem = { id: string; section: string; question: string; owner?: string }
 export type FsdFeaturePlan = { name: string; summary: string }
 
 /** What the first writing step returns: the shared sections, the features to detail, and open items. */
@@ -55,6 +55,7 @@ export const FSD_CORE_SECTIONS = [
   ['business', '3', 'Business Requirements'],
   ['functional', '4', 'Functional Requirements'],
   ['acceptance', '4.1', 'Acceptance Criteria'],
+  ['reference', '4.2', 'Interface and Data Reference'],
   ['assumptions', '6.1', 'Assumptions'],
   ['limitations', '6.2', 'Limitations and Constraints'],
 ] as const
@@ -118,8 +119,20 @@ export type FsdDetails = {
 }
 export const FSD_REQUIRED_DETAILS = ['client', 'feature', 'product', 'version', 'date', 'author'] as const
 
+/** Concise states each fact once and keeps a typical FSD near 20 pages; detailed adds a process table per scenario. */
+export type FsdDetailLevel = 'concise' | 'detailed'
+export const FSD_DETAIL_LEVELS: { id: FsdDetailLevel; name: string; hint: string }[] = [
+  {
+    id: 'concise',
+    name: 'Concise (about 20 pages)',
+    hint: 'Each fact once; one process table per feature plus a table of exception scenarios.',
+  },
+  { id: 'detailed', name: 'Detailed', hint: 'A full process table for every scenario. Facts are still not repeated.' },
+]
+
 export type FsdDraft = {
   details: FsdDetails
+  detail: FsdDetailLevel
   projectName?: string
   fileNameOverride?: string
   sources: FsdSource[]
@@ -157,6 +170,7 @@ export function emptyFsdDraft(): FsdDraft {
       clientName2: '',
       clientTitle2: '',
     },
+    detail: 'concise',
     projectName: '',
     sources: [],
     focusId: 'standard',
@@ -235,6 +249,7 @@ export function assembleFsdDocument(
     coreSection('business'),
     coreSection('functional'),
     coreSection('acceptance'),
+    coreSection('reference'),
     ...featureSections,
     coreSection('assumptions'),
     coreSection('limitations'),
@@ -265,7 +280,7 @@ export function mergeOpenItems(items: Omit<FsdOpenItem, 'id'>[]): FsdOpenItem[] 
       .trim()
     if (!key || seen.has(key)) continue
     seen.add(key)
-    merged.push({ id: '', section: item.section.trim(), question })
+    merged.push({ id: '', section: item.section.trim(), question, ...(item.owner ? { owner: item.owner.trim() } : {}) })
   }
   return merged.map((item, i) => ({ ...item, id: `OI-${String(i + 1).padStart(2, '0')}` }))
 }
@@ -281,11 +296,17 @@ export function openItemsSection(items: FsdOpenItem[]): FsdSection {
             type: 'paragraph',
             text: 'These questions need an answer from the client or another party. Each is marked TBD or (Proposed) where it affects the document.',
           },
-          {
-            type: 'table',
-            headers: ['ID', 'Section', 'Open item'],
-            rows: items.map(i => [i.id, i.section, i.question]),
-          },
+          items.some(i => i.owner)
+            ? {
+                type: 'table',
+                headers: ['ID', 'Owner', 'Topic', 'Open item'],
+                rows: items.map(i => [i.id, i.owner || 'TBD', i.section, i.question]),
+              }
+            : {
+                type: 'table',
+                headers: ['ID', 'Section', 'Open item'],
+                rows: items.map(i => [i.id, i.section, i.question]),
+              },
         ]
       : [{ type: 'paragraph', text: 'No open items were raised.' }],
   }
@@ -337,18 +358,7 @@ export function referencesSection(sources: FsdSource[]): FsdSection {
 
 /** The functional requirements table as plain text, for the feature step's context. */
 export function functionalContext(sections: FsdSection[]) {
-  const functional = sections.find(s => s.id === 'functional')
-  if (!functional) return ''
-  return functional.blocks
-    .map(b =>
-      b.type === 'table'
-        ? [b.headers, ...b.rows].map(r => `| ${r.map(c => c.replace(/\n/g, ' ')).join(' | ')} |`).join('\n')
-        : b.type === 'list'
-          ? b.items.map(i => `- ${i}`).join('\n')
-          : b.text,
-    )
-    .join('\n\n')
-    .slice(0, 60000)
+  return sectionText(sections, 'functional')
 }
 
 /** "1.1 Executive Summary", "2. Document History". */
@@ -382,4 +392,33 @@ export function withFeatureRewritten(document: FsdDocument, index: number, resul
       s.id === id ? { ...s, blocks: result.blocks } : s.id === 'open-items' ? openItemsSection(openItems) : s,
     ),
   }
+}
+
+/** The document with its open items replaced by a consolidated list. */
+export function withOpenItems(document: FsdDocument, items: Omit<FsdOpenItem, 'id'>[]): FsdDocument {
+  const openItems = mergeOpenItems(items)
+  if (!openItems.length) return document
+  return {
+    ...document,
+    openItems,
+    sections: document.sections.map(s => (s.id === 'open-items' ? openItemsSection(openItems) : s)),
+  }
+}
+
+/** A section's text as Markdown-like plain text, for another writing step's context. */
+export function sectionText(sections: FsdSection[], id: string, max = 60000) {
+  const section = sections.find(s => s.id === id)
+  if (!section) return ''
+  return section.blocks
+    .map(b =>
+      b.type === 'table'
+        ? [b.headers, ...b.rows].map(r => `| ${r.map(c => c.replace(/\n/g, ' ')).join(' | ')} |`).join('\n')
+        : b.type === 'list'
+          ? b.items.map(i => `- ${i}`).join('\n')
+          : b.type === 'heading'
+            ? `#### ${b.text}`
+            : b.text,
+    )
+    .join('\n\n')
+    .slice(0, max)
 }

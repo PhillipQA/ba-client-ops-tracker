@@ -18,6 +18,16 @@ Released with pull request #110.
 - **Every outcome is recorded.** If Seeds is read but the result cannot be applied or saved, or a background sync stops for any other reason, Settings and the Seeds page now say so with the reason, instead of showing the last old error. Until now such failures went only to the server log, which is why the 7 Dec message never changed.
 - **Delta sync follows the updated SEEDS API:** the first page's `syncWatermark` is sent as `updatedBefore` on later pages and becomes the next `updatedSince`. If Seeds turns down the delta request, Settings shows Seeds' answer and that every project was read.
 - Tests: the overnight window, watermark paging, the refusal note and a failed save.
+### FSD creation: concise by default (about 20 pages)
+- **No database update.**
+- A generated FSD of 118 pages was mostly repetition: the same message tables, data dictionary, rules and questions were written under every feature. The creator now writes each fact once.
+- **New section 4.2 Interface and Data Reference** holds message layouts, field tables, codes and worked examples once. Feature sections refer to it and add only what is their own.
+- **Length setting.** *Concise (about 20 pages)*, the default, gives each feature one process table for the main flow plus one table of exception scenarios. *Detailed* keeps a process table per scenario. Neither repeats facts.
+- Each feature step now sees the functional requirements, section 4.2 and the open items already raised, so it refers to them instead of restating them. Citations are lighter (the BR Source column, and brackets only where needed).
+- **Open items are merged** by one more short AI step into a single list with Owner and Topic columns. If that step fails, the full list is kept.
+- Word: sections after the first no longer each start a new page, and ID, code and short-value columns are narrow so text columns get the width.
+- Fixed: a cell holding only asterisks, such as a masked expiry `****`, lost two of them.
+- Tests: concise and detailed prompts, the shared reference, merged open items, and the asterisk fix.
 
 ### FSD creation rebuilt: every source read whole, the document always written
 - **No database update.**

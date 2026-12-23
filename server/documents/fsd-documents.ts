@@ -16,8 +16,10 @@ import {
   cleanFsdSections,
   coreInstructions,
   featureInstructions,
+  openItemsInstructions,
   readCoreReply,
   readFeatureReply,
+  readOpenItemsReply,
   sourcesForPrompt,
   validateFsdDetails,
   validateFsdWriteInput,
@@ -31,6 +33,7 @@ export { validateFsdDetails }
 const WRITE_TIMEOUT = 240000
 const CORE_TOKENS = 24000
 const FEATURE_TOKENS = 20000
+const OPEN_ITEM_TOKENS = 8000
 
 export function registerFsdRoutes(
   app: Express,
@@ -113,12 +116,16 @@ export function registerFsdRoutes(
         summary: String(f?.summary || '').slice(0, 400),
       }))
       const functional = String(req.body?.functional || '').slice(0, 60000)
+      const reference = String(req.body?.reference || '').slice(0, 60000)
+      const raised = (Array.isArray(req.body?.raised) ? req.body.raised : [])
+        .slice(0, 200)
+        .map((q: unknown) => String(q).slice(0, 500))
       const ai = await active(req)
       const feature = features[index]
       const reply = await runTenantAi(
         ai.secret,
         ai.config,
-        featureInstructions(input, feature, index, features, functional),
+        featureInstructions(input, feature, index, features, functional, reference, raised),
         sourcesForPrompt(input.sources),
         WRITE_TIMEOUT,
         FEATURE_TOKENS,
@@ -127,6 +134,30 @@ export function registerFsdRoutes(
       res.json(result)
     } catch (e) {
       fail(res, e, 'This feature could not be written. Try again.')
+    }
+  })
+
+  // Step 3: the open items raised by every step, merged into one short list. The page keeps its own list if this fails.
+  app.post('/api/documents/fsd/open-items', ...scope, limiter, async (req, res) => {
+    try {
+      const details = validateFsdDetails(req.body?.details)
+      const items = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, 400).map((i: any) => ({
+        section: String(i?.section || '').slice(0, 200),
+        question: String(i?.question || '').slice(0, 1000),
+      }))
+      if (!items.length) return void res.json({ items: [] })
+      const ai = await active(req)
+      const reply = await runTenantAi(
+        ai.secret,
+        ai.config,
+        openItemsInstructions({ details }),
+        items.map((i: { section: string; question: string }) => `- [${i.section}] ${i.question}`).join('\n'),
+        WRITE_TIMEOUT,
+        OPEN_ITEM_TOKENS,
+      )
+      res.json({ items: readOpenItemsReply(reply) })
+    } catch (e) {
+      fail(res, e, 'The open items could not be merged.')
     }
   })
 
