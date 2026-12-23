@@ -11,6 +11,13 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
+### Seeds sync: no longer stuck behind an unfinished full sync
+- **No database update.**
+- **Why syncs stopped after 7 Dec:** a full sync reads every open project's members and tasks, one request about every 3 seconds, so it takes an hour or more. Once the weekly full sync was due, *every* 10-minute sync became a full one, and each deploy restarted the server before it finished. Nothing was saved and the 7 Dec error stayed on screen.
+- **Deltas keep running while a full sync is due.** A due weekly full sync now starts on its own only overnight, 1–5 AM Philippine time, when deploys are rare. **Full sync** in Settings still starts one at once.
+- **Every outcome is recorded.** If Seeds is read but the result cannot be applied or saved, or a background sync stops for any other reason, Settings and the Seeds page now say so with the reason, instead of showing the last old error. Until now such failures went only to the server log, which is why the 7 Dec message never changed.
+- **Delta sync follows the updated SEEDS API:** the first page's `syncWatermark` is sent as `updatedBefore` on later pages and becomes the next `updatedSince`. If Seeds turns down the delta request, Settings shows Seeds' answer and that every project was read.
+- Tests: the overnight window, watermark paging, the refusal note and a failed save.
 ### FSD creation: concise by default (about 20 pages)
 - **No database update.**
 - A generated FSD of 118 pages was mostly repetition: the same message tables, data dictionary, rules and questions were written under every feature. The creator now writes each fact once.
