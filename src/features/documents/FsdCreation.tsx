@@ -11,6 +11,7 @@ import {
   assembleFsdDocument,
   emptyFsdDraft,
   FSD_APP_SECTIONS,
+  FSD_DETAIL_LEVELS,
   FSD_FOCUS,
   FSD_GROUP_HEADINGS,
   FSD_LIMITS,
@@ -24,13 +25,17 @@ import {
   historySection,
   isProposed,
   plannedFeatureNames,
+  sectionText,
   withFeatureRewritten,
+  withOpenItems,
   type FsdBlock,
   type FsdCoreResult,
   type FsdDetails,
   type FsdDocument,
   type FsdDraft,
+  type FsdDetailLevel,
   type FsdFeatureResult,
+  type FsdOpenItem,
   type FsdSection,
   type FsdSource,
   type FsdSourceKind,
@@ -230,6 +235,7 @@ export default function FsdCreation({
     focus: (FSD_FOCUS.find(f => f.id === d.focusId) || FSD_FOCUS[0]).instructions,
     instructions: d.instructions,
     featureNames: plannedFeatureNames(d.featureNames),
+    detail: d.detail,
   })
 
   async function addFiles(files: File[]) {
@@ -290,17 +296,42 @@ export default function FsdCreation({
 
   async function writeFeature(
     input: ReturnType<typeof writeInput>,
-    core: Pick<FsdCoreResult, 'features' | 'sections'>,
+    core: Pick<FsdCoreResult, 'features' | 'sections'> & { openItems: Omit<FsdOpenItem, 'id'>[] },
     index: number,
     signal: AbortSignal,
   ) {
-    const body = { ...input, plan: core.features, index, functional: functionalContext(core.sections) }
+    // Each feature sees what is already written, so it refers to it instead of repeating it.
+    const body = {
+      ...input,
+      plan: core.features,
+      index,
+      functional: functionalContext(core.sections),
+      reference: sectionText(core.sections, 'reference'),
+      raised: core.openItems.filter(item => !item.section.startsWith(`5.${index + 1} `)).map(item => item.question),
+    }
     try {
       return await request<FsdFeatureResult>('feature', body, signal)
     } catch (e) {
       if (signal.aborted) throw e
       // One quiet retry: a busy provider usually answers the second time.
       return await request<FsdFeatureResult>('feature', body, signal)
+    }
+  }
+
+  /** Open items from every step, merged into one short list. If the merge fails, the full list stays. */
+  async function mergeOpenItems(document: FsdDocument, details: FsdDetails, signal: AbortSignal) {
+    if (document.openItems.length < 2) return document
+    setBusy('Merging open items…')
+    try {
+      const { items } = await request<{ items: Omit<FsdOpenItem, 'id'>[] }>(
+        'open-items',
+        { details, items: document.openItems.map(({ section, question }) => ({ section, question })) },
+        signal,
+      )
+      return items.length ? withOpenItems(document, items) : document
+    } catch (e) {
+      if (signal.aborted) throw e
+      return document
     }
   }
 
@@ -336,7 +367,9 @@ export default function FsdCreation({
         }
       })
       if (!job.isCurrent()) return
-      const document = assembleFsdDocument(snapshot.details, input.sources, core, features)
+      let document = assembleFsdDocument(snapshot.details, input.sources, core, features)
+      document = await mergeOpenItems(document, snapshot.details, job.signal)
+      if (!job.isCurrent()) return
       setDraft(d => ({ ...d, document, documentRevision: snapshot.revision }))
       if (document.failedFeatures.length)
         setNotice(
@@ -723,6 +756,17 @@ export default function FsdCreation({
           <div className="fsd-controls-column">
             <section className="fsd-card">
               <h3>3. How to write it</h3>
+              <label>
+                Length
+                <select value={draft.detail} onChange={e => patch({ detail: e.target.value as FsdDetailLevel })}>
+                  {FSD_DETAIL_LEVELS.map(level => (
+                    <option key={level.id} value={level.id}>
+                      {level.name}
+                    </option>
+                  ))}
+                </select>
+                <small>{FSD_DETAIL_LEVELS.find(level => level.id === draft.detail)?.hint}</small>
+              </label>
               <label>
                 Writing focus
                 <select value={draft.focusId} onChange={e => patch({ focusId: e.target.value })}>

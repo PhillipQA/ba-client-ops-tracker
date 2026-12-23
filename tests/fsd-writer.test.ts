@@ -10,6 +10,8 @@ import {
   parseOpenItems,
   readCoreReply,
   readFeatureReply,
+  readOpenItemsReply,
+  plainInline,
   sourcesForPrompt,
   splitParts,
   validateFsdWriteInput,
@@ -22,6 +24,7 @@ import {
   mergeOpenItems,
   plannedFeatureNames,
   withFeatureRewritten,
+  withOpenItems,
 } from '../src/features/documents/fsd-model'
 
 const details = { ...emptyFsdDraft().details, client: 'Good Shepherd', feature: 'BDO ECR', author: 'Phillip' }
@@ -34,7 +37,14 @@ const sources = [
     text: 'Field 40 holds the amount in cents.',
   },
 ]
-const input = { details, sources, focus: 'Plain.', instructions: '', featureNames: [] as string[] }
+const input = {
+  details,
+  sources,
+  focus: 'Plain.',
+  instructions: '',
+  featureNames: [] as string[],
+  detail: 'concise' as const,
+}
 
 test('Markdown becomes headings, paragraphs, lists and tables, with cell line breaks kept', () => {
   const blocks = markdownBlocks(
@@ -109,7 +119,7 @@ test('the core reply never fails on a missing section: it is TBD and becomes an 
     ].join('\n'),
     input,
   )
-  assert.equal(core.sections.length, 8)
+  assert.equal(core.sections.length, 9)
   assert.equal(core.sections[0].blocks.length, 1, 'the repeated title is dropped')
   assert.match((core.sections[1].blocks[0] as any).text, /^TBD/)
   assert.deepEqual(core.features, [
@@ -197,6 +207,7 @@ test('the document is assembled in template order, open items are merged and a f
       'business',
       'functional',
       'acceptance',
+      'reference',
       'feature-1',
       'feature-2',
       'assumptions',
@@ -207,14 +218,14 @@ test('the document is assembled in template order, open items are merged and a f
     ],
   )
   assert.deepEqual(document.failedFeatures, ['QR payment'])
-  assert.match((document.sections[8].blocks[0] as any).text, /could not be written \(timeout\)/)
+  assert.match((document.sections[9].blocks[0] as any).text, /could not be written \(timeout\)/)
   assert.equal(document.openItems.filter(i => /which branch/i.test(i.question)).length, 1, 'repeats are merged')
   const fixed = withFeatureRewritten(document, 1, {
     blocks: [{ type: 'paragraph', text: 'QR flow' }],
     openItems: [{ section: '5.2 QR payment', question: 'Which code?' }],
   })
   assert.deepEqual(fixed.failedFeatures, [])
-  assert.equal((fixed.sections[8].blocks[0] as any).text, 'QR flow')
+  assert.equal((fixed.sections[9].blocks[0] as any).text, 'QR flow')
   assert.ok(fixed.openItems.some(i => i.question === 'Which code?'))
   assert.equal(
     fixed.openItems.map(i => i.id).join(),
@@ -255,4 +266,46 @@ test('the Word document holds every block type, and only known block shapes are 
   )
   assert.match(xml, /TBD — QR code/)
   assert.throws(() => cleanFsdSections([]), /no sections/)
+})
+
+test('concise writing: facts once, one main process table plus exceptions, a shared reference', () => {
+  const core = coreInstructions(input)
+  assert.match(core, /State each fact ONCE/)
+  assert.match(core, /about 20 pages/)
+  assert.match(core, /@@ reference\n4\.2 Interface and Data Reference/)
+  const plan = [{ name: 'Card sale', summary: '' }]
+  const concise = featureInstructions(input, plan[0], 0, plan, '| FR-01 |', '| Field | 40 |', ['Which QR code?'])
+  assert.match(concise, /ONE table \| Exception \| Handling \|/)
+  assert.match(concise, /Interface and data reference \(section 4\.2\):\n\| Field \| 40 \|/)
+  assert.match(concise, /do not raise them again\):\n- Which QR code\?/)
+  const detailed = featureInstructions({ ...input, detail: 'detailed' }, plan[0], 0, plan, '')
+  assert.match(detailed, /One table per scenario/)
+  assert.equal(validateFsdWriteInput({ details, sources }).detail, 'concise')
+  assert.equal(validateFsdWriteInput({ details, sources, detail: 'detailed' }).detail, 'detailed')
+})
+
+test('merged open items are read with owner and topic, and replace the list', () => {
+  const items = readOpenItemsReply(
+    '| Owner | Topic | Open item |\n|---|---|---|\n| BDO | QR | Which QR code and fields? |\n| Client | Tender | May tenders be mixed? |',
+  )
+  assert.deepEqual(items[0], { section: 'QR', question: 'Which QR code and fields?', owner: 'BDO' })
+  assert.deepEqual(readOpenItemsReply('Sorry, no table.'), [])
+  const core = readCoreReply(
+    '@@ summary\nS\n@@ open-items\n- [Scope] One question here?\n- [Scope] Another question here?',
+    input,
+  )
+  const document = assembleFsdDocument(details, sources, { ...core, provider: 'p', model: 'm' }, [])
+  const merged = withOpenItems(document, items)
+  assert.equal(merged.openItems.length, 2)
+  const table = merged.sections.find(s => s.id === 'open-items')!.blocks[1] as any
+  assert.deepEqual(table.headers, ['ID', 'Owner', 'Topic', 'Open item'])
+  assert.deepEqual(table.rows[0], ['OI-01', 'BDO', 'QR', 'Which QR code and fields?'])
+})
+
+test('a masked value of asterisks survives, while bold and italic markers are removed', () => {
+  assert.equal(plainInline('****'), '****')
+  assert.equal(
+    plainInline('returns V3399001 and ****; see **FR-09** and *note*'),
+    'returns V3399001 and ****; see FR-09 and note',
+  )
 })
