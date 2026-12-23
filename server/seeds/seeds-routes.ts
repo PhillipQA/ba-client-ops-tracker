@@ -408,6 +408,25 @@ export function createSeedsService(deps: SeedsDeps) {
   const status = (organizationId: string) =>
     running.has(organizationId) ? { running: true, progress: progress.get(organizationId) } : { running: false }
 
+  /** Any failure of a background sync is shown in Settings, so a sync that keeps failing never looks merely stale. */
+  async function recordFailure(organizationId: string, failure: unknown) {
+    const reason = failure instanceof Error ? failure.message.slice(0, 200) : 'unknown error'
+    try {
+      await update(organizationId, SEEDS_ACTOR, 'seeds-sync-failed', state => {
+        const seeds = seedsState(state)
+        if (!seeds.connected) return null
+        const sync = {
+          ...seeds.sync,
+          lastAttemptAt: new Date().toISOString(),
+          lastError: `The sync stopped: ${reason}`,
+        }
+        return { ...state, seeds: { ...seeds, sync } }
+      })
+    } catch {
+      // The server log above has it.
+    }
+  }
+
   async function syncAll() {
     if (!deps.token()) return
     const { data, error } = await deps.db.from('organizations').select('id').is('deleted_at', null)
@@ -419,6 +438,7 @@ export function createSeedsService(deps: SeedsDeps) {
         if (seedsState(state).connected) await sync(organizationId)
       } catch (failure) {
         console.error('Seeds sync failed:', failure instanceof Error ? failure.message : failure)
+        await recordFailure(organizationId, failure)
       }
     }
   }

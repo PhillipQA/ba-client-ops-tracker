@@ -1502,3 +1502,31 @@ test('a sync whose result cannot be saved says so instead of keeping the old err
   assert.equal(result.ok, false)
   assert.match(box.stored.seeds.sync.lastError, /read, but the result could not be saved.*row too large/)
 })
+
+test('a background sync that throws records why in Settings', async () => {
+  const { createSeedsService } = await import('../server/seeds/seeds-routes')
+  const box: any = { stored: { seeds: { connected: true, sync: { lastError: 'Seeds could not be reached.' } } } }
+  const service = createSeedsService({
+    db: { from: () => ({ select: () => ({ is: async () => ({ data: [{ id: 'org' }], error: null }) }) }) },
+    requireAuth: (_q: any, _s: any, next: any) => next(),
+    requireTenant: (_q: any, _s: any, next: any) => next(),
+    load: async () => ({ data: box.stored }),
+    commit: async (_id: string, state: any) => {
+      box.stored = state
+    },
+    raced: () => false,
+    openStatus: () => 'Open',
+    today: () => '2026-12-23',
+    token: () => 't',
+    apiUrl: () => 'https://seeds.example.com/api/v1',
+    googleClientId: () => '',
+    source: () => ({
+      read: async () => {
+        throw new TypeError('Cannot read properties of undefined')
+      },
+    }),
+  } as any)
+  await service.syncAll()
+  assert.match(box.stored.seeds.sync.lastError, /Seeds could not be read|The sync stopped/)
+  assert.notEqual(box.stored.seeds.sync.lastError, 'Seeds could not be reached.')
+})
