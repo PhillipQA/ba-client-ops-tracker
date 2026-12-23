@@ -39,6 +39,7 @@ import {
   refreshSeedsClients,
   refreshSeedsProjects,
   SEEDS_ACTOR,
+  settleVersions,
 } from './seeds-sync'
 import { checkGoogleIdToken, postSeedsTime, seedsTimeBody, seedsTimeKey } from './seeds-time'
 import { calendarTimeOf, calendarTimeWork, logCalendarTime, removeCalendarTime } from './calendar-time'
@@ -238,7 +239,7 @@ export function planAccountSync(
       },
     },
   }
-  return { state: next, counts: total, pending }
+  return { state: settleVersions(state, next), counts: total, pending }
 }
 
 export function createSeedsService(deps: SeedsDeps) {

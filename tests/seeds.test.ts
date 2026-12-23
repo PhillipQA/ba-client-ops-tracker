@@ -1530,3 +1530,70 @@ test('a background sync that throws records why in Settings', async () => {
   assert.match(box.stored.seeds.sync.lastError, /Seeds could not be read|The sync stopped/)
   assert.notEqual(box.stored.seeds.sync.lastError, 'Seeds could not be reached.')
 })
+
+test('a project reopened here (archived: false) is not bumped by a sync that leaves it as it is', () => {
+  const first = planSeedsSync(existing(), snapshot(), { ...options, id: sequential }).state
+  // Reopening in the app writes archived: false; the sync rebuilds the record without the field.
+  const reopened = {
+    ...first,
+    projects: first.projects.map((p: any) => (p.seedsId ? { ...p, archived: false, lifecycleVersion: 3 } : p)),
+  }
+  const { state } = planSeedsSync(reopened, snapshot(), options)
+  assert.doesNotThrow(() => assertLifecycleMutation(reopened, state, SEEDS_ACTOR as any))
+})
+
+test('a sync that changes a project in several steps still moves its version on by one', async () => {
+  const { planAccountSync } = await import('../server/seeds/seeds-routes')
+  const opts = { now: '2026-12-23T08:00:00.000Z', today: '2026-12-23', openStatus: 'Open', waitingOn: 'Client' }
+  const both = (over: Partial<SeedsSnapshot> = {}) =>
+    snapshot({
+      assignments: [
+        { personId: 'sp-bea', email: 'bea@company.com', role: 'BA', projectId: 's-portal' },
+        { personId: 'sp-pao', email: 'paolo@company.com', role: 'PM', projectId: 's-portal' },
+      ],
+      ...over,
+    })
+  const first = planAccountSync(existing(), both(), {}, opts).state
+  // Seeds renames the project and changes its contract: each person's step and the project refresh all touch it.
+  const renamed = both({
+    projects: [
+      { id: 's-portal', clientId: 's-acme', name: 'Customer Portal 2', contractNumber: 'CN-2026-099' },
+      ...snapshot().projects.slice(1),
+    ],
+  })
+  const { state } = planAccountSync(first, renamed, {}, opts)
+  assert.doesNotThrow(() => assertLifecycleMutation(first, state, SEEDS_ACTOR as any))
+  const before = first.projects.find((p: any) => p.seedsId === 's-portal')
+  const after = state.projects.find((p: any) => p.seedsId === 's-portal')
+  assert.equal(after.name, 'Customer Portal 2')
+  assert.equal(after.lifecycleVersion, (before.lifecycleVersion || 0) + 1)
+})
+
+test('record versions are settled once against the state before the whole sync', async () => {
+  const { settleVersions } = await import('../server/seeds/seeds-sync')
+  const before = {
+    clients: [{ id: 'c1', name: 'Acme', status: 'Active', lifecycleVersion: 3 }],
+    projects: [
+      { id: 'p1', name: 'Portal', status: 'Active', lifecycleVersion: 3 },
+      { id: 'p2', name: 'Core', status: 'Active', lifecycleVersion: 1 },
+    ],
+    items: [],
+  }
+  // Two steps each moved p1 on (3 → 5); one step changed p2 and a later one changed it back (1 → 2, same content).
+  const after = {
+    clients: [{ id: 'c1', name: 'Acme', status: 'Active', lifecycleVersion: 3 }],
+    projects: [
+      { id: 'p1', name: 'Portal 2', status: 'Active', lifecycleVersion: 5 },
+      { id: 'p2', name: 'Core', status: 'Active', lifecycleVersion: 2 },
+      { id: 'p3', name: 'New', status: 'Active' },
+    ],
+    items: [],
+  }
+  assert.throws(() => assertLifecycleMutation(before as any, after as any, SEEDS_ACTOR as any), /“Portal”\) changed/)
+  const settled = settleVersions(before, after)
+  assert.deepEqual(
+    settled.projects.map((p: any) => p.lifecycleVersion),
+    [4, 1, undefined],
+  )
+  assert.doesNotThrow(() => assertLifecycleMutation(before as any, settled, SEEDS_ACTOR as any))
+})

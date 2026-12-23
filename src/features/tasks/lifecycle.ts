@@ -194,6 +194,12 @@ export function archiveBlockers(state: LifecycleStore, kind: 'clients' | 'projec
 }
 const version = (r: { lifecycleVersion?: number }) => r.lifecycleVersion ?? 0
 const metadata = (r: Client | Project) => ({ ...r, archived: isArchived(r), lifecycleVersion: undefined })
+/**
+ * Whether a client or project changed, as the save gate sees it: the version aside, and a missing `archived` the
+ * same as false. A change must come with the next version; anything else is refused as a stale save.
+ */
+export const lifecycleRecordChanged = (old: Client | Project, row: Client | Project) =>
+  stableRecord(metadata(old)) !== stableRecord(metadata(row))
 
 /** Shared browser validation and final server save gate. */
 export function assertLifecycleMutation(current: LifecycleStore, next: LifecycleStore, actor?: LifecycleActor | null) {
@@ -217,9 +223,11 @@ export function assertLifecycleMutation(current: LifecycleStore, next: Lifecycle
         )
     for (const row of next[kind]) {
       const old = current[kind].find(r => r.id === row.id)
-      const changed = !old || stableRecord(metadata(old)) !== stableRecord(metadata(row))
-      if (old && version(row) !== version(old) + (changed ? 1 : 0))
-        throw new LifecycleError('This client or project changed in another session. Reload before saving.')
+      const changed = !old || lifecycleRecordChanged(old, row)
+      if (old && version(row) !== version(old) + (changed ? 1 : 0)) {
+        const label = `${kind === 'clients' ? 'client' : 'project'} (“${String(old.name || old.id).slice(0, 80)}”)`
+        throw new LifecycleError(`This ${label} changed in another session. Reload before saving.`)
+      }
       if (!changed) continue
       if (actor && (actor.accountType === 'platform' || actor.role === 'Viewer' || !actor.modules.includes(kind)))
         throw new LifecycleError(`${kind === 'clients' ? 'Client' : 'Project'} edit access is required.`, 403)

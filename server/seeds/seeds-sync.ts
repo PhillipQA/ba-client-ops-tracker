@@ -4,7 +4,12 @@
  * for someone to confirm instead of guessing. Nothing here deletes: work that is not in Seeds keeps working.
  */
 import { randomUUID } from 'node:crypto'
-import { archivedWorkReason, isArchived, stableRecord } from '../../src/features/tasks/lifecycle'
+import {
+  archivedWorkReason,
+  isArchived,
+  lifecycleRecordChanged,
+  stableRecord,
+} from '../../src/features/tasks/lifecycle'
 import { type Assignment, workspaceAccess } from '../../src/shared/access'
 import { roleForSeedsTitle } from '../../src/shared/roles'
 import {
@@ -43,6 +48,26 @@ export const SEEDS_ACTOR = {
 }
 
 /**
+ * Record versions measured against the state before the whole sync. A sync runs several steps (each person, then
+ * linked projects, clients and projects), each of which moves a changed record's version on; a record changed by two
+ * steps would gain two, and the save gate, which compares only the start and the end, refuses that as a stale save.
+ * After the last step, every client and project carries its starting version, plus one if it changed overall.
+ */
+export function settleVersions(before: any, after: any) {
+  const fix = (key: 'clients' | 'projects') => {
+    const old = new Map(list(before?.[key]).map(record => [text(record?.id), record]))
+    return list(after?.[key]).map(record => {
+      const previous = old.get(text(record?.id))
+      if (!previous) return record
+      if (!lifecycleRecordChanged(previous, record)) return previous
+      const next = (Number(previous.lifecycleVersion) || 0) + 1
+      return record.lifecycleVersion === next ? record : { ...record, lifecycleVersion: next }
+    })
+  }
+  return { ...after, clients: fix('clients'), projects: fix('projects') }
+}
+
+/**
  * Makes a sync's changes pass the workspace's own rules: a changed client or project gets its next record version,
  * and work under anything archived is left exactly as it was (archived work is read-only until reopened).
  */
@@ -52,10 +77,10 @@ function settle(before: any, after: any) {
     return list(after[key]).map(record => {
       const previous = old.get(text(record?.id))
       if (!previous) return record
-      const same =
-        stableRecord({ ...previous, lifecycleVersion: undefined }) ===
-        stableRecord({ ...record, lifecycleVersion: undefined })
-      return same ? previous : { ...record, lifecycleVersion: (Number(previous.lifecycleVersion) || 0) + 1 }
+      // The same test as the save gate (lifecycle.ts): a record it sees as unchanged keeps its version, or the
+      // whole sync is refused as "changed in another session".
+      if (!lifecycleRecordChanged(previous, record)) return previous
+      return { ...record, lifecycleVersion: (Number(previous.lifecycleVersion) || 0) + 1 }
     })
   }
   const draft = { ...after, clients: bumped('clients'), projects: bumped('projects') }
