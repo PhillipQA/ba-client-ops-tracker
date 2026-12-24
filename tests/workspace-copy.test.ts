@@ -1,7 +1,7 @@
 /**
- * This browser's copies of the workspace (src/app/state/workspaceCopy.ts): kept in IndexedDB, so a workspace past
- * localStorage's 5 MB no longer stops every edit with "exceeded the quota"; never throwing; never leaving an older copy
- * to be shown as the current one; and removed at sign-out before anyone else can read them.
+ * What this browser keeps of the workspace (src/app/state/workspaceCopy.ts). With a database: nothing but the edits a
+ * save conflict stopped, and the copies older versions left are removed. Without one, a copy in IndexedDB: never
+ * throwing, never leaving an older copy to be shown as the current one, and removed at sign-out.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -122,6 +122,12 @@ class FakeStorage {
   removeItem(key: string) {
     this.items.delete(key)
   }
+  get length() {
+    return this.items.size
+  }
+  key(index: number) {
+    return [...this.items.keys()][index] ?? null
+  }
 }
 
 const idb = new FakeIndexedDB()
@@ -130,7 +136,15 @@ Object.assign(globalThis, { indexedDB: idb, localStorage: storage })
 
 const copies = await import('../src/app/state/workspaceCopy')
 const { forgetBrowserCopies } = await import('../src/app/state/browserCopies')
-const { keepCopy, keepWorkspaceCopy, pendingEditsKey, readCopy, readWorkspaceCopy, workspaceCopyKey } = copies
+const {
+  forgetWorkspaceCopies,
+  keepCopy,
+  keepWorkspaceCopy,
+  pendingEditsKey,
+  readCopy,
+  readWorkspaceCopy,
+  workspaceCopyKey,
+} = copies
 
 const workspace = (label: string, size = 0) => ({ label, items: [{ id: 't1', notes: 'x'.repeat(size) }] })
 
@@ -218,6 +232,35 @@ test('signing out removes the workspace copy, even one asked for a moment before
   assert.equal(idb.data.has(key), false)
   assert.equal(storage.getItem(key), null)
   assert.equal(await readCopy(pendingEditsKey('org-shared')), '{"unsaved":true}')
+})
+
+test('copies older versions left are removed, for every account; pending edits and settings stay', async () => {
+  storage.items.clear()
+  const stay = { [pendingEditsKey('org-one')]: '{"unsaved":true}', 'ba.tracker.expanded': '1' }
+  for (const [key, value] of Object.entries(stay)) storage.setItem(key, value)
+  for (const key of [workspaceCopyKey('org-one'), workspaceCopyKey('org-two'), workspaceCopyKey()])
+    storage.setItem(key, JSON.stringify(workspace('from an older version')))
+  storage.setItem('ba-client-ops-tracker-v1', '{}')
+  assert.equal(await keepCopy(workspaceCopyKey('org-one'), workspace('kept without a database')), true)
+
+  await forgetWorkspaceCopies('org-one')
+
+  assert.deepEqual(Object.fromEntries(storage.items), stay)
+  assert.equal(idb.data.has(workspaceCopyKey('org-one')), false)
+})
+
+test('only a server without a database has the workspace kept in this browser', async () => {
+  const { readdir, readFile } = await import('node:fs/promises')
+  const root = new URL('../src/', import.meta.url)
+  const users: string[] = []
+  for (const file of await readdir(root, { recursive: true })) {
+    if (!/\.tsx?$/.test(file)) continue
+    if (/\bkeepWorkspaceCopy\(/.test(await readFile(new URL(file, root), 'utf8')))
+      users.push(file.replaceAll('\\', '/'))
+  }
+  assert.deepEqual(users, ['app/state/useWorkspaceSave.ts'])
+  const save = await readFile(new URL('app/state/useWorkspaceSave.ts', root), 'utf8')
+  assert.match(save, /keepBrowserCopy = \(next: Store\) => \{\s+if \(cloudStatus !== 'local'\) return/)
 })
 
 test('the workspace copies are written only through workspaceCopy.ts', async () => {

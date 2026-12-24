@@ -147,6 +147,20 @@ async function fetchWorkspace(signal?: AbortSignal): Promise<{ response: Respons
   return { response, body: await response.json().catch(() => ({})) }
 }
 
+/**
+ * The server says it runs without a database. Only its own answer counts: a host answers 503 too while the app restarts
+ * (a deploy, say), and taking that for "no database" would keep edits in this browser instead of saving them.
+ */
+const noDatabase = (response: Response, body: any) => response.status === 503 && body?.configured === false
+
+/** Why the database could not be reached or refused, for the person: browsers only say "Failed to fetch". */
+export function databaseProblem(error: unknown, fallback: string) {
+  if (!(error instanceof Error) || !error.message) return fallback
+  return error.name === 'TypeError' && /fetch|network|load failed/i.test(error.message)
+    ? 'The server could not be reached. Check your internet connection.'
+    : error.message
+}
+
 export async function loadCloudStore<T>(
   options: { recover?: boolean; onlyIfChanged?: boolean; signal?: AbortSignal } = {},
 ): Promise<CloudLoadResult<T>> {
@@ -172,7 +186,7 @@ export async function loadCloudStore<T>(
     const response = await fetch('/api/store/revision', { credentials: 'same-origin', signal: options.signal })
     const revision = await response.json().catch(() => ({}))
     assertCurrent()
-    if (response.status === 503) return { configured: false, data: null }
+    if (noDatabase(response, revision)) return { configured: false, data: null }
     if (!response.ok) throw new Error(revision.error || 'Could not check the cloud workspace.')
     if (loadedRevision && revision.revision === loadedRevision)
       return { configured: true, data: null, unchanged: true, updatedAt: revision.updatedAt }
@@ -180,7 +194,7 @@ export async function loadCloudStore<T>(
   assertCurrent()
   const { response, body } = await fetchWorkspace(options.signal)
   assertCurrent()
-  if (response.status === 503) return { configured: false, data: null }
+  if (noDatabase(response, body)) return { configured: false, data: null }
   if (!response.ok) throw new Error(body.error || 'Could not load the cloud database.')
   baseVersion = body.version
   loadedRevision = body.revision
@@ -429,6 +443,14 @@ export function saveBeforeLeaving() {
   if (!waiting) return
   waiting.keepalive = true
   flushCloudSaves()
+}
+
+/**
+ * The last save failed and its edits are only on this page: leaving loses them, since the database is the only copy.
+ * Not after a save conflict, whose edits are kept for download.
+ */
+export function hasUnsavedEdits() {
+  return Boolean(saveError) && pendingSnapshot !== undefined && !conflict
 }
 
 /** Forgets the edits waiting to be saved (signing out, reloading after a conflict); their saves fail with `error`. */

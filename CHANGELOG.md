@@ -11,13 +11,16 @@ Released with pull request #110.
 
 **No database migration.** Seeds needs one server setting: the Seeds application token from a SEEDS Admin, as the Northflank secret `SEEDS_API_TOKEN` (see [docs/setup/seeds.md](docs/setup/seeds.md)).
 
-### Edits save again when the browser's storage is full
+### The database is the only copy of the workspace
 - **No database update.**
-- *The task could not be updated: Failed to execute 'setItem' on 'Storage': … exceeded the quota.* The browser kept a full copy of the workspace in localStorage, which holds about 5 MB for the whole site. With Seeds syncing again the workspace grew past that, and writing the copy failed after every change. A task edit was saved on the server but reported an error and stayed open. Quick changes (completing, archiving or changing the status of a task, a new client or project, a tracker or planner change) stopped before they were sent, and a later workspace refresh could take them off the screen.
-- That copy, and the copy of pending edits a save conflict keeps, are now kept in IndexedDB, which holds far more. The old localStorage copy is removed once the new one is kept, which frees that space for small settings.
-- Keeping a copy can no longer stop a save: it runs in the background and never throws, and a copy that could not be kept is removed, so an older one is never shown as current. Without a database, where the browser's copy is the only one, the app says when a change could not be kept.
-- **Download pending edits & reload** in the Save conflict box now downloads first, so full storage cannot block it. Signing in with *Remember me* and AI assistant conversations no longer fail when storage is full.
-- Tests: copies kept in IndexedDB, or in localStorage where IndexedDB cannot be used; quick edits written once; a copy that cannot be kept; sign-out removing the copy; and, end to end, a task edit saved with localStorage full.
+- *The task could not be updated: Failed to execute 'setItem' on 'Storage': … exceeded the quota.* The browser kept a full copy of the workspace in localStorage, which holds about 5 MB for the whole site. With Seeds syncing again the workspace grew past that, and writing the copy failed after every change. A task edit was saved on the server but reported an error and stayed open. Quick changes (completing, archiving or changing the status of a task, a new client or project, a planner change) stopped before they were sent, and a later workspace refresh could take them off the screen.
+- The browser no longer keeps a copy of the workspace. It is loaded from the database each time the app opens, and changes are saved straight to the database. Copies older versions left in the browser are removed the next time the workspace loads.
+- *Loading your workspace…* shows until the workspace is here. When it cannot be loaded, the app says why, with **Try again**, instead of showing an older copy or an empty workspace.
+- A change that could not be saved says so, stays on the page and is sent again with the next change. The browser asks before leaving the page while there is one.
+- A 503 from the host while the app restarts is no longer taken for "no database", which kept edits in the browser instead of saving them.
+- Still kept in the browser, now in IndexedDB, which holds far more: edits a save conflict stopped, until they are downloaded; and the workspace itself on a server that has no database.
+- **Download edits and reload latest** in the Save conflict box now downloads first, so full storage cannot block it. Signing in with *Remember me* and AI assistant conversations no longer fail when storage is full.
+- Tests: old copies removed; no copy kept with a database; a restarting host; unsaved edits known about until saved; and, end to end, an edit with localStorage full and a workspace that cannot be loaded.
 
 ### Seeds sync: results are saved again
 - **No database update.**

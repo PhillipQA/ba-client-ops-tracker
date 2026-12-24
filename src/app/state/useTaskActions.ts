@@ -364,7 +364,6 @@ export function useTaskActions(ui: UiState, saving: WorkspaceSave, signIn: SignI
       }
       storeRef.current = saved
       setStore(saved)
-      // Kept in the background: the edit is saved, and a copy that could not be kept never stops it (workspaceCopy.ts).
       keepBrowserCopy(saved)
       setEditingTaskId(null)
       setModal(null)

@@ -4,7 +4,14 @@
  */
 import { assertRtmMutation, reconcileRtm, type RtmMatrix } from '../../features/requirements/rtm'
 import { assertLifecycleMutation, stableRecord } from '../../features/tasks/lifecycle'
-import { queueCloudStoreSave, scheduleCloudStoreSave, waitForCloudSaves, loadCloudStore } from '../cloudStore'
+import {
+  databaseProblem,
+  hasUnsavedEdits,
+  queueCloudStoreSave,
+  scheduleCloudStoreSave,
+  waitForCloudSaves,
+  loadCloudStore,
+} from '../cloudStore'
 import type { TaskEvidenceMutationResult } from '../../features/tasks/taskEvidence'
 import { loadNotifications } from '../../features/notifications/notifications'
 import type { TaskCommentMutationResult } from '../../features/tasks/taskComments'
@@ -42,14 +49,13 @@ export function useWorkspaceSave(ui: UiState) {
     setLifecycleSaving,
     today,
   } = ui
-  // This browser's copy of the workspace (workspaceCopy.ts), kept in the background. Without a database it is the only
-  // copy, so one that could not be kept is reported.
+  // The database holds the workspace, and this browser keeps no copy of it. Only when the server has no database is it
+  // kept here (workspaceCopy.ts); that copy is the only one then, so one that could not be kept is reported.
   const keepBrowserCopy = (next: Store) => {
-    const kept = keepWorkspaceCopy(authUser?.organizationId, next)
-    if (cloudStatus === 'local')
-      void kept.then(ok => {
-        if (!ok) setCloudMessage(NOT_KEPT_LOCALLY)
-      })
+    if (cloudStatus !== 'local') return
+    void keepWorkspaceCopy(authUser?.organizationId, next).then(ok => {
+      if (!ok) setCloudMessage(NOT_KEPT_LOCALLY)
+    })
   }
 
   // Opening the bell is an explicit read; the workspace refresh supplies notices otherwise.
@@ -128,6 +134,7 @@ export function useWorkspaceSave(ui: UiState) {
         if (!result.configured) {
           setCloudStatus('local')
           setCloudMessage('Local browser storage')
+          void keepWorkspaceCopy(authUser?.organizationId, storeRef.current)
           return
         }
         setLastCloudSync(result.updatedAt || new Date().toISOString())
@@ -137,7 +144,8 @@ export function useWorkspaceSave(ui: UiState) {
       .catch(error => {
         console.error(error)
         setCloudStatus('error')
-        setCloudMessage(error instanceof Error ? error.message : 'Cloud save failed · local cache retained')
+        const kept = hasUnsavedEdits() ? ' Your change is still on this page and is sent again with the next one.' : ''
+        setCloudMessage(`Not saved. ${databaseProblem(error, 'The database did not answer.')}${kept}`)
       })
   }
 

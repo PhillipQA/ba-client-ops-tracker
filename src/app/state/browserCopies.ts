@@ -4,8 +4,8 @@
 import { forgetCopy, workspaceCopyKey } from './workspaceCopy'
 
 /**
- * What this browser keeps for a signed-in person: the workspace copy that makes the next start fast, and AI BA
- * Assistant conversations. Removed at sign-out, so the next person at a shared computer cannot read them in the
+ * What this browser keeps for a signed-in person: AI BA Assistant conversations, and the workspace itself when the
+ * server has no database. Removed at sign-out, so the next person at a shared computer cannot read them in the
  * browser's storage. Unsaved edits kept after a save conflict stay: they are the only copy.
  */
 export function forgetBrowserCopies(user: { id?: string; organizationId?: string } | null) {

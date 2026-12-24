@@ -96,7 +96,7 @@ function GoogleSignIn({
   )
 }
 
-export function AuthSplash() {
+export function AuthSplash({ message = 'Checking your session…' }: { message?: string }) {
   return (
     <div className="auth-shell auth-shell-recovery">
       <div className="auth-card auth-loading">
@@ -104,9 +104,41 @@ export function AuthSplash() {
           <img className="auth-brand-logo" src="/client-ops-logo.png" alt="Client Ops Tracker" />
         </div>
         <div className="auth-spinner" />
-        <p>Checking your session…</p>
+        <p role="status">{message}</p>
       </div>
     </div>
+  )
+}
+
+/**
+ * The workspace could not be loaded from the database. Shown instead of the app: this browser has no copy to show, and
+ * an empty workspace would look like lost work.
+ */
+export function WorkspaceUnavailable({
+  problem,
+  signingOut,
+  onRetry,
+  onSignOut,
+}: {
+  problem: string
+  signingOut: boolean
+  onRetry: () => void
+  onSignOut: () => void
+}) {
+  return (
+    <main className="crash-screen" role="alert">
+      <h1>The workspace could not be loaded</h1>
+      <p>Your saved work is safe in the database, but the app could not read it just now:</p>
+      <pre>{problem}</pre>
+      <div className="crash-actions">
+        <button type="button" className="primary" onClick={onRetry}>
+          Try again
+        </button>
+        <button type="button" className="secondary" disabled={signingOut} onClick={onSignOut}>
+          {signingOut ? 'Signing out…' : 'Sign out'}
+        </button>
+      </div>
+    </main>
   )
 }
 

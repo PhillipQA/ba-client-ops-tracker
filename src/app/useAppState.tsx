@@ -124,7 +124,7 @@ export function useAppState() {
     view,
     waitingFilter,
   } = ui
-  const { recoverCloud, refreshWorkspace, settleConflict } = cloud
+  const { recoverCloud, refreshWorkspace, retryLoad, settleConflict, workspaceLoad } = cloud
   const {
     applyCommentMutation,
     applyEvidenceMutation,
@@ -322,6 +322,8 @@ export function useAppState() {
     recoveringCloud,
     refreshNotifications,
     refreshWorkspace,
+    retryLoad,
+    workspaceLoad,
     settleConflict,
     refreshingCloud,
     reorderSubtasks,

@@ -22,7 +22,7 @@ import type { CloseWithSubtasksRequest } from '../../features/tasks/CloseWithSub
 import type { WaitingOn, ItemType, WorkItem } from '../../shared/types'
 import { readSidebarCollapsed, writeSidebarCollapsed } from '../sidebarState'
 import { useRailTip } from '../../shared/ui/RailTip'
-import { type Store, initialStore } from '../store'
+import { type Store, seedStore } from '../store'
 
 export function useUiState() {
   const today = useBusinessDate()
@@ -37,7 +37,7 @@ export function useUiState() {
   const [resetToken, setResetToken] = useState<string | null>(() =>
     new URLSearchParams(window.location.hash.slice(1)).get('reset-password'),
   )
-  const [store, setStore] = useState<Store>(initialStore)
+  const [store, setStore] = useState<Store>(seedStore)
   // The page in the address (/tasks, /clients/<id>…), read once at start; see routes.ts.
   const [startRoute] = useState(() => routeFromLocation(window.location.pathname, window.location.search))
   // Returning from the Google Drive consent screen opens Settings so the result is shown; others follow the address.

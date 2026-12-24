@@ -1,27 +1,29 @@
 /**
- * The copies of the workspace this browser keeps, in IndexedDB:
- * - the workspace copy, which shows the workspace at once on the next start, and while the database cannot be reached;
- * - the pending-edits copy, which keeps edits a save conflict stopped until they are downloaded (useCloudSync).
+ * What this browser keeps of the workspace, in IndexedDB. The database is the workspace: it is loaded from there and
+ * every change is saved there, so with a database only this is kept:
+ * - the pending-edits copy: edits a save conflict stopped, until they are downloaded (useCloudSync).
+ * On a server without a database, the workspace copy is kept too: it is the only one there is.
  *
- * Both were kept in localStorage, which holds about 5 MB for the whole site. Once a workspace grew past that, every edit
- * failed with "Setting the value of … exceeded the quota", even edits the server had already saved. IndexedDB holds
- * far more. Where it cannot be used (some private windows), localStorage is used the same way.
+ * Older versions kept a copy of the whole workspace in localStorage, which holds about 5 MB for the whole site. Once a
+ * workspace grew past that, every edit failed with "Setting the value of … exceeded the quota", even edits the server
+ * had already saved. Those copies are removed (forgetWorkspaceCopies). IndexedDB holds far more. Where it cannot be
+ * used (some private windows), localStorage is used the same way.
  *
- * A copy saves a wait; it is never the save (except without a database, see `NOT_KEPT_LOCALLY`). Keeping one never
- * throws, and a copy that could not be kept is removed, so an older copy is never shown as the current one. Writes,
- * reads and removals run one at a time, in the order they were asked for: a copy removed at sign-out is never read by
- * the next person to sign in.
+ * Keeping a copy never throws, and a copy that could not be kept is removed, so an older copy is never shown as the
+ * current one. Writes, reads and removals run one at a time, in the order they were asked for: a copy removed at
+ * sign-out is never read by the next person to sign in.
  */
-import { organizationStorageKey } from '../store'
+import { LEGACY_STORAGE_KEY, organizationStorageKey, STORAGE_KEY } from '../store'
 
 const DATABASE = 'ba-client-ops-tracker'
 const COPIES = 'copies'
-// IndexedDB that does not answer is gone without: the copy saves a wait, it must never cause one.
+// IndexedDB that does not answer is gone without: nothing waits for it longer than this.
 const OPEN_WITHIN = 5_000
 const DONE_WITHIN = 20_000
 
 export const workspaceCopyKey = (organizationId?: string) => organizationStorageKey(organizationId)
-export const pendingEditsKey = (organizationId?: string) => `${organizationStorageKey(organizationId)}:pending-edits`
+const PENDING = ':pending-edits'
+export const pendingEditsKey = (organizationId?: string) => `${organizationStorageKey(organizationId)}${PENDING}`
 
 /** Shown when there is no database and this browser could not keep a change: its copy is the only one. */
 export const NOT_KEPT_LOCALLY =
@@ -201,3 +203,19 @@ export const keepWorkspaceCopy = (organizationId: string | undefined, store: unk
   keepCopy(workspaceCopyKey(organizationId), store)
 
 export const readWorkspaceCopy = (organizationId?: string) => readCopy(workspaceCopyKey(organizationId))
+
+/**
+ * Removes every copy of a workspace this browser holds, also those older versions left for other accounts: the database
+ * has them. Edits kept after a save conflict stay. Never rejects.
+ */
+export function forgetWorkspaceCopies(organizationId?: string): Promise<void> {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) || '')
+    for (const key of keys)
+      if ((key.startsWith(STORAGE_KEY) || key.startsWith(LEGACY_STORAGE_KEY)) && !key.endsWith(PENDING))
+        removeLocal(key)
+  } catch {
+    /* Not available: nothing is kept there. */
+  }
+  return forgetCopy(workspaceCopyKey(organizationId))
+}

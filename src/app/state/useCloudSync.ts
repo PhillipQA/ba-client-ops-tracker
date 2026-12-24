@@ -4,9 +4,11 @@
  */
 import { useVisiblePolling } from '../useVisiblePolling'
 import { workspaceAutoRefreshAllowed } from '../activePolling'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { getAuthSession } from '../../features/accounts/auth'
 import {
+  databaseProblem,
+  hasUnsavedEdits,
   pendingCloudEdits,
   type WorkspaceMerged,
   WORKSPACE_MERGED,
@@ -18,11 +20,32 @@ import {
 } from '../cloudStore'
 import type { ClashChoice } from '../conflictChoice'
 import { mergeWorkspace } from '../workspaceMerge'
-import { type Store, normalizeStore, seedStore, initialStore, STORE_SCHEMA_VERSION } from '../store'
+import { type Store, normalizeStore, seedStore, STORE_SCHEMA_VERSION } from '../store'
 import type { UiState } from './useUiState'
-import { forgetCopy, keepCopy, keepWorkspaceCopy, pendingEditsKey, readCopy, readWorkspaceCopy } from './workspaceCopy'
+import {
+  forgetCopy,
+  forgetWorkspaceCopies,
+  keepCopy,
+  pendingEditsKey,
+  readCopy,
+  readWorkspaceCopy,
+} from './workspaceCopy'
 import { TASK_LAYOUTS } from '../../features/tasks/taskViews'
 import { returnToMcp } from '../mcpReturn'
+
+/** The workspace this browser keeps when the server has no database; an empty one when there is none to read. */
+async function localWorkspace(organizationId?: string) {
+  try {
+    const kept = await readWorkspaceCopy(organizationId)
+    if (kept) return normalizeStore(JSON.parse(kept), seedStore())
+  } catch {
+    /* Not readable: start empty. */
+  }
+  return seedStore()
+}
+
+/** The workspace comes only from the database, so nothing of it is shown until it is here. */
+export type WorkspaceLoad = 'loading' | 'ready' | 'failed'
 
 export function useCloudSync(ui: UiState) {
   const {
@@ -50,6 +73,8 @@ export function useCloudSync(ui: UiState) {
     selectedClientId,
     selectedProjectId,
   } = ui
+  const [workspaceLoad, setWorkspaceLoad] = useState<WorkspaceLoad>('loading')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   useEffect(() => {
     const onConflict = (event: Event) => {
       const message = (event as CustomEvent<string>).detail
@@ -71,12 +96,17 @@ export function useCloudSync(ui: UiState) {
     const hidden = () => {
       if (document.visibilityState === 'hidden') saveBeforeLeaving()
     }
+    const leaving = (event: BeforeUnloadEvent) => {
+      saveBeforeLeaving()
+      // The browser asks first when the last save failed: those edits are nowhere but on this page.
+      if (hasUnsavedEdits()) event.preventDefault()
+    }
     window.addEventListener('pagehide', saveBeforeLeaving)
-    window.addEventListener('beforeunload', saveBeforeLeaving)
+    window.addEventListener('beforeunload', leaving)
     document.addEventListener('visibilitychange', hidden)
     return () => {
       window.removeEventListener('pagehide', saveBeforeLeaving)
-      window.removeEventListener('beforeunload', saveBeforeLeaving)
+      window.removeEventListener('beforeunload', leaving)
       document.removeEventListener('visibilitychange', hidden)
     }
   }, [])
@@ -95,11 +125,10 @@ export function useCloudSync(ui: UiState) {
       const next = normalizeStore(merged.data, seedStore())
       storeRef.current = next
       setStore(next)
-      void keepWorkspaceCopy(authUser?.organizationId, next)
     }
     window.addEventListener(WORKSPACE_MERGED, onMerged)
     return () => window.removeEventListener(WORKSPACE_MERGED, onMerged)
-  }, [authUser?.organizationId, setStore, storeRef])
+  }, [setStore, storeRef])
 
   const recoverCloud = async () => {
     setRecoveringCloud(true)
@@ -123,7 +152,6 @@ export function useCloudSync(ui: UiState) {
       const next = normalizeStore(result.data, seedStore())
       storeRef.current = next
       setStore(next)
-      void keepWorkspaceCopy(authUser?.organizationId, next)
       void forgetCopy(pendingKey)
       setLastCloudSync(result.updatedAt || '')
       setSaveConflict('')
@@ -198,8 +226,10 @@ export function useCloudSync(ui: UiState) {
   useEffect(() => {
     resetCloudSession()
     setSaveConflict('')
+    setWorkspaceLoad('loading')
     if (!authUser) return
     if (authUser.accountType === 'platform') {
+      setWorkspaceLoad('ready')
       setStore(seedStore())
       setCloudStatus('synced')
       setCloudMessage('Internal Admin · control plane')
@@ -209,39 +239,37 @@ export function useCloudSync(ui: UiState) {
     let cancelled = false
     const connectCloud = async () => {
       setCloudStatus('checking')
-      setCloudMessage('Checking cloud storage…')
-      const cached = await readWorkspaceCopy(authUser.organizationId)
-      const pendingKept = await readCopy(pendingEditsKey(authUser.organizationId))
-      if (cancelled) return
-      if (pendingKept)
-        setSaveConflict(
-          'A pending copy from a previous save conflict is available. Download it and reapply the needed edits to the latest workspace.',
-        )
-      if (cached) {
-        try {
-          setStore(normalizeStore(JSON.parse(cached), seedStore()))
-        } catch {
-          /* cloud load will replace invalid cache */
-        }
-      } else {
-        setStore(seedStore())
-      }
+      setCloudMessage('Loading from the database…')
+      setStore(seedStore())
+      void readCopy(pendingEditsKey(authUser.organizationId)).then(pendingKept => {
+        if (pendingKept && !cancelled)
+          setSaveConflict(
+            'A pending copy from a previous save conflict is available. Download it and reapply the needed edits to the latest workspace.',
+          )
+      })
       try {
         const result = await loadCloudStore<Store>()
         if (cancelled) return
         if (!result.configured) {
+          // A server without a database: this browser's copy is the workspace.
+          const local = await localWorkspace(authUser.organizationId)
+          if (cancelled) return
+          setStore(local)
           setCloudStatus('local')
           setCloudMessage('Local browser storage')
+          setWorkspaceLoad('ready')
           return
         }
         if (result.data) {
           const sourceVersion = Number((result.data as Partial<Store>).schemaVersion || 0)
-          const cloud = normalizeStore(result.data, initialStore())
+          const cloud = normalizeStore(result.data, seedStore())
           setStore(cloud)
-          void keepWorkspaceCopy(authUser.organizationId, cloud)
           setLastCloudSync(result.updatedAt || new Date().toISOString())
           setCloudMessage('Database synced')
           setCloudStatus('synced')
+          setWorkspaceLoad('ready')
+          // Copies older versions of the app kept in this browser are not used any more.
+          void forgetWorkspaceCopies(authUser.organizationId)
           if (sourceVersion < STORE_SCHEMA_VERSION) {
             void queueCloudStoreSave(cloud).catch(error =>
               console.error('Could not save migrated tracker data:', error),
@@ -249,24 +277,30 @@ export function useCloudSync(ui: UiState) {
           }
           return
         }
-        const local = cached ? normalizeStore(JSON.parse(cached), seedStore()) : seedStore()
+        // A new database: it starts from what this browser kept while there was none.
+        const local = await localWorkspace(authUser.organizationId)
+        if (cancelled) return
         const saved = await queueCloudStoreSave(local)
         if (cancelled) return
+        setStore(local)
         setLastCloudSync(saved.updatedAt || new Date().toISOString())
         setCloudMessage('Database initialized from this browser')
         setCloudStatus('synced')
+        setWorkspaceLoad('ready')
+        void forgetWorkspaceCopies(authUser.organizationId)
       } catch (error) {
         if (cancelled) return
         console.error(error)
         setCloudStatus('error')
-        setCloudMessage('Cloud unavailable · using local cache')
+        setCloudMessage(databaseProblem(error, 'The database did not answer.'))
+        setWorkspaceLoad('failed')
       }
     }
     void connectCloud()
     return () => {
       cancelled = true
     }
-  }, [authUser?.id, setCloudStatus, setStore, setSaveConflict, setCloudMessage, setLastCloudSync])
+  }, [authUser?.id, loadAttempt, setCloudStatus, setStore, setSaveConflict, setCloudMessage, setLastCloudSync])
 
   const refreshWorkspace = async (manual = false, signal?: AbortSignal) => {
     if (!authUser || authUser.accountType === 'platform' || workspaceRefreshBusy.current) return
@@ -279,7 +313,6 @@ export function useCloudSync(ui: UiState) {
         const refreshed = normalizeStore(result.data, seedStore())
         storeRef.current = refreshed
         setStore(refreshed)
-        void keepWorkspaceCopy(authUser.organizationId, refreshed)
         setLastCloudSync(result.updatedAt || new Date().toISOString())
         setCloudStatus('synced')
         setCloudMessage('Database synced')
@@ -321,7 +354,10 @@ export function useCloudSync(ui: UiState) {
     return undefined
   }
 
-  return { recoverCloud, refreshWorkspace, settleConflict }
+  /** Loads the workspace again after it could not be loaded. */
+  const retryLoad = () => setLoadAttempt(attempt => attempt + 1)
+
+  return { recoverCloud, refreshWorkspace, retryLoad, settleConflict, workspaceLoad }
 }
 
 export type CloudSync = ReturnType<typeof useCloudSync>
