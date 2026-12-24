@@ -14,7 +14,7 @@ import { updateNotification, markAllNotificationsRead } from '../../features/not
 import type { AppNotification, UserAccount } from '../../shared/types'
 import type { AppTheme } from '../../features/settings/theme'
 import type { InterfaceMode } from '../../features/settings/appearance'
-import { normalizeAccount, organizationStorageKey, seedStore } from '../store'
+import { normalizeAccount, seedStore } from '../store'
 import type { UiState } from './useUiState'
 import type { WorkspaceSave } from './useWorkspaceSave'
 import type { SignIn } from './useSignIn'
@@ -40,7 +40,7 @@ export function useAccountAndRoutes(ui: UiState, saving: WorkspaceSave, signIn: 
     setAuthUser,
     setProfileOpen,
   } = ui
-  const { acceptNotificationPayload } = saving
+  const { acceptNotificationPayload, keepBrowserCopy } = saving
   const { hasModule, canWriteTasks, currentUser, canManageAccounts, visibleNavItems } = signIn
   const handleNotificationAction = async (notification: AppNotification, action: 'read' | 'unread' | 'dismiss') => {
     if (notificationBusy) return
@@ -191,7 +191,7 @@ export function useAccountAndRoutes(ui: UiState, saving: WorkspaceSave, signIn: 
     const next = { ...current, accounts }
     storeRef.current = next
     setStore(next)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
+    keepBrowserCopy(next)
   }
 
   const saveOwnPreferences = async (patch: {

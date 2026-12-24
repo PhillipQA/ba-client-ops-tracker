@@ -109,6 +109,11 @@
   color: #ffb4a8;
   font-size: 13px;
 }
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 
 /* Closing a task with open subtasks: confirm by typing a word */
 .close-subtasks-body {

@@ -71,7 +71,11 @@ function loadThreads(): Record<string, AIMessage[]> {
 }
 
 function saveThreads(threads: Record<string, AIMessage[]>) {
-  localStorage.setItem(THREAD_STORAGE_KEY, JSON.stringify(threads))
+  try {
+    localStorage.setItem(THREAD_STORAGE_KEY, JSON.stringify(threads))
+  } catch {
+    /* This browser's storage is full: the conversation stays on screen, without a copy for the next visit. */
+  }
 }
 
 function suggestionIcon(kind: AISuggestionKind) {

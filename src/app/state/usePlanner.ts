@@ -116,7 +116,11 @@ export function usePlanner(ui: UiState, saving: WorkspaceSave, signIn: SignIn, v
       const now = new Date().toISOString()
       const userMessage: AIMessage = { id: crypto.randomUUID(), role: 'user', content: text, createdAt: now }
       const nextThreads = { ...threads, [threadKey]: [...history, userMessage, ...assistantMessages(result)] }
-      localStorage.setItem('ba-client-ops-ai-threads-v1', JSON.stringify(nextThreads))
+      try {
+        localStorage.setItem('ba-client-ops-ai-threads-v1', JSON.stringify(nextThreads))
+      } catch {
+        /* This browser's storage is full: the answer is still shown, without a copy for the next question. */
+      }
       const wordCount = result.message.trim().split(/\s+/).filter(Boolean).length
       setDashboardAiResult({ message: result.message, wordCount })
     } catch (error) {
