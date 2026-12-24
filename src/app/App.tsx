@@ -39,7 +39,7 @@ import '../features/work-hub/communications.css'
 import '../features/integrations/github.css'
 import { themeForContext } from '../features/settings/theme'
 import { normalizeInterfaceMode } from '../features/settings/appearance'
-import { AuthSplash, InternalAdminLogin, LoginScreen } from './AuthScreens'
+import { AuthSplash, InternalAdminLogin, LoginScreen, WorkspaceUnavailable } from './AuthScreens'
 import { INTERNAL_ADMIN_PATH } from '../features/accounts/auth'
 import { Modal } from './Modal'
 import { ProfileModal } from './ProfileModal'
@@ -149,6 +149,8 @@ function App() {
     recoveringCloud,
     refreshNotifications,
     refreshWorkspace,
+    retryLoad,
+    workspaceLoad,
     refreshingCloud,
     reorderSubtasks,
     resetToken,
@@ -313,6 +315,19 @@ function App() {
         onLogin={handleLogin}
         onGoogleLogin={handleGoogleLogin}
         onClearError={() => setLoginError('')}
+      />
+    )
+
+  // The workspace comes from the database each time: no page is shown on an empty one while it loads.
+  if (authUser.accountType !== 'platform' && workspaceLoad === 'loading')
+    return <AuthSplash message="Loading your workspace…" />
+  if (authUser.accountType !== 'platform' && workspaceLoad === 'failed')
+    return (
+      <WorkspaceUnavailable
+        problem={cloudMessage}
+        signingOut={logoutBusy}
+        onRetry={retryLoad}
+        onSignOut={() => void handleLogout()}
       />
     )
 

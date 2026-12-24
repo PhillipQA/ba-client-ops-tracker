@@ -4,7 +4,14 @@
  */
 import { assertRtmMutation, reconcileRtm, type RtmMatrix } from '../../features/requirements/rtm'
 import { assertLifecycleMutation, stableRecord } from '../../features/tasks/lifecycle'
-import { queueCloudStoreSave, scheduleCloudStoreSave, waitForCloudSaves, loadCloudStore } from '../cloudStore'
+import {
+  databaseProblem,
+  hasUnsavedEdits,
+  queueCloudStoreSave,
+  scheduleCloudStoreSave,
+  waitForCloudSaves,
+  loadCloudStore,
+} from '../cloudStore'
 import type { TaskEvidenceMutationResult } from '../../features/tasks/taskEvidence'
 import { loadNotifications } from '../../features/notifications/notifications'
 import type { TaskCommentMutationResult } from '../../features/tasks/taskComments'
@@ -16,13 +23,13 @@ import { defaultWaitingOn } from '../../features/tasks/waitingOn'
 import {
   defaultOpenTaskStatus,
   isTaskClosed,
-  organizationStorageKey,
   type Store,
   workEventsForItemChanges,
   STORE_SCHEMA_VERSION,
   normalizeStore,
 } from '../store'
 import type { UiState } from './useUiState'
+import { keepWorkspaceCopy, NOT_KEPT_LOCALLY } from './workspaceCopy'
 
 export function useWorkspaceSave(ui: UiState) {
   const {
@@ -42,6 +49,15 @@ export function useWorkspaceSave(ui: UiState) {
     setLifecycleSaving,
     today,
   } = ui
+  // The database holds the workspace, and this browser keeps no copy of it. Only when the server has no database is it
+  // kept here (workspaceCopy.ts); that copy is the only one then, so one that could not be kept is reported.
+  const keepBrowserCopy = (next: Store) => {
+    if (cloudStatus !== 'local') return
+    void keepWorkspaceCopy(authUser?.organizationId, next).then(ok => {
+      if (!ok) setCloudMessage(NOT_KEPT_LOCALLY)
+    })
+  }
+
   // Opening the bell is an explicit read; the workspace refresh supplies notices otherwise.
   const refreshNotifications = async () => {
     if (!authUser || authUser.accountType === 'platform' || notificationBusy) return
@@ -51,7 +67,7 @@ export function useWorkspaceSave(ui: UiState) {
       const next = { ...storeRef.current, notifications: result.notifications }
       storeRef.current = next
       setStore(next)
-      localStorage.setItem(organizationStorageKey(authUser.organizationId), JSON.stringify(next))
+      keepBrowserCopy(next)
     } catch (error) {
       console.error('Notification refresh failed:', error)
     } finally {
@@ -108,7 +124,7 @@ export function useWorkspaceSave(ui: UiState) {
     )
     storeRef.current = normalized
     setStore(normalized)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(normalized))
+    keepBrowserCopy(normalized)
     if (cloudStatus === 'local') return
     setCloudStatus('saving')
     setCloudMessage('Saving to database…')
@@ -118,6 +134,7 @@ export function useWorkspaceSave(ui: UiState) {
         if (!result.configured) {
           setCloudStatus('local')
           setCloudMessage('Local browser storage')
+          void keepWorkspaceCopy(authUser?.organizationId, storeRef.current)
           return
         }
         setLastCloudSync(result.updatedAt || new Date().toISOString())
@@ -127,7 +144,8 @@ export function useWorkspaceSave(ui: UiState) {
       .catch(error => {
         console.error(error)
         setCloudStatus('error')
-        setCloudMessage(error instanceof Error ? error.message : 'Cloud save failed · local cache retained')
+        const kept = hasUnsavedEdits() ? ' Your change is still on this page and is sent again with the next one.' : ''
+        setCloudMessage(`Not saved. ${databaseProblem(error, 'The database did not answer.')}${kept}`)
       })
   }
 
@@ -169,7 +187,7 @@ export function useWorkspaceSave(ui: UiState) {
     }
     storeRef.current = savedState
     setStore(savedState)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(savedState))
+    keepBrowserCopy(savedState)
   }
   const openRtms = (clientId?: string, projectId?: string) => {
     setRtmContext({ clientId, projectId })
@@ -202,7 +220,7 @@ export function useWorkspaceSave(ui: UiState) {
       }
       storeRef.current = next
       setStore(next)
-      localStorage.setItem(organizationStorageKey(authUser.organizationId), JSON.stringify(next))
+      keepBrowserCopy(next)
     } finally {
       setLifecycleSaving(false)
     }
@@ -213,7 +231,7 @@ export function useWorkspaceSave(ui: UiState) {
     const next = { ...current, notifications }
     storeRef.current = next
     setStore(next)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
+    keepBrowserCopy(next)
     if (updatedAt) setLastCloudSync(updatedAt)
   }
 
@@ -264,7 +282,7 @@ export function useWorkspaceSave(ui: UiState) {
     }
     storeRef.current = next
     setStore(next)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
+    keepBrowserCopy(next)
     if (result.updatedAt) setLastCloudSync(result.updatedAt)
     setCloudStatus('synced')
     setCloudMessage('Database synced')
@@ -279,7 +297,7 @@ export function useWorkspaceSave(ui: UiState) {
     }
     storeRef.current = next
     setStore(next)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
+    keepBrowserCopy(next)
     if (result.updatedAt) setLastCloudSync(result.updatedAt)
     setCloudStatus('synced')
     setCloudMessage('Comment saved · Database synced')
@@ -295,7 +313,7 @@ export function useWorkspaceSave(ui: UiState) {
     }
     storeRef.current = next
     setStore(next)
-    localStorage.setItem(organizationStorageKey(authUser?.organizationId), JSON.stringify(next))
+    keepBrowserCopy(next)
     if (result.updatedAt) setLastCloudSync(result.updatedAt)
     setCloudStatus('synced')
     setCloudMessage('Time saved · Database synced')
@@ -303,6 +321,7 @@ export function useWorkspaceSave(ui: UiState) {
 
   return {
     acceptNotificationPayload,
+    keepBrowserCopy,
     persist,
     applyCommentMutation,
     applyEvidenceMutation,

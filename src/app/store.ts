@@ -300,21 +300,6 @@ export const normalizeStore = (value: unknown, fallback: Store = seedStore()): S
   }
 }
 
-export const initialStore = (): Store => {
-  for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
-    const saved = localStorage.getItem(key)
-    if (!saved) continue
-    try {
-      const normalized = normalizeStore(JSON.parse(saved), seedStore())
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized))
-      return normalized
-    } catch {
-      // Try the next source.
-    }
-  }
-  return seedStore()
-}
-
 export function workEventsForItemChanges(current: Store, next: Store, actor: AuthUser | null): WorkActivityEvent[] {
   if (!actor || actor.accountType === 'platform') return []
   const occurredAt = new Date().toISOString()
